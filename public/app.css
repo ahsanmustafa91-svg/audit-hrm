@@ -104,3 +104,22 @@ dl{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:7px 14px
 .slip header{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid var(--p);padding-bottom:14px;margin-bottom:16px;flex-wrap:wrap}
 .slip .net{background:var(--p);color:#fff;border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;font-family:"Inter Tight";font-size:22px;margin-top:16px}
 @media print{nav.rail,.noprint{display:none!important}.shell{display:block}main{padding:0}.slip{border:0}body{background:#fff}}
+
+/* ---------- portals ---------- */
+.mark small{display:block;font:500 11px Inter,sans-serif;color:#C9BCE0;margin-top:2px}
+nav.rail .who a.sw{display:block;min-height:0;padding:4px 0;color:#fff;text-decoration:underline;font-size:13px}
+/* Employee portal: light top bar instead of the purple sidebar */
+.p-emp .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.p-emp nav.rail{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;gap:4px;padding:10px max(3vw,16px);background:#fff;border-bottom:1px solid var(--line);z-index:10;overflow-x:auto}
+.p-emp nav.rail .mark{color:var(--p);margin:0 18px 0 0;white-space:nowrap}
+.p-emp nav.rail .mark i{border-color:var(--p4);border-right-color:var(--p)}
+.p-emp nav.rail .mark small{color:var(--mute)}
+.p-emp nav.rail .grp{display:none}
+.p-emp nav.rail a{color:var(--ink);flex:none;min-height:38px}
+.p-emp nav.rail a.on,.p-emp nav.rail a:hover{background:var(--p3);color:var(--p)}
+.p-emp nav.rail .who{margin:0 0 0 auto;border:0;padding:0 0 0 12px;color:var(--mute);display:flex;align-items:center;gap:12px;white-space:nowrap}
+.p-emp nav.rail .who br{display:none}
+.p-emp nav.rail .who button,.p-emp nav.rail .who a.sw{color:var(--p);font-size:13px}
+.p-emp main{margin:0 auto}
+.p-emp .login .side{background:linear-gradient(160deg,#4F2D7F,#7B5DA8)}
+@media(max-width:900px){.p-emp nav.rail .who span{display:none}.p-emp nav.rail .mark small{display:none}}

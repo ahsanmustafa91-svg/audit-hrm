@@ -2,6 +2,14 @@
 
 A full-stack HRM for an audit firm: Node.js (Express) and PostgreSQL, with a plain-JavaScript front end. Every action is recorded in an audit log.
 
+## Portals
+| Portal | Address | Who |
+|---|---|---|
+| **Employee Portal** | `/` | Employees, managers and new joiners: home screen, leave, claims, payslips and profile. Managers also get Approvals and My team. New joiners fill in their onboarding form here. |
+| **HR Admin Portal** | `/admin` | HR and administrators only: onboarding, staff, leave, payroll, reimbursements and settings. The server refuses everyone else at sign-in. |
+
+HR staff who also have a staff record can switch to their own Employee Portal from the sidebar.
+
 ## Modules
 | Module | What it does |
 |---|---|

@@ -77,6 +77,7 @@ app.post('/api/login', wrap(async (req, res) => {
   const r = await q('SELECT * FROM users WHERE lower(email)=lower($1) AND active', [String(email || '').trim()]);
   const u = r.rows[0];
   if (!u || !(await bcrypt.compare(String(password || ''), u.pass_hash))) return bad(res, 'Email or password is incorrect', 401);
+  if (req.body.portal === 'admin' && !isHR(u)) return bad(res, 'This portal is for HR staff only. Please sign in at the Employee Portal.', 403);
   issue(res, u); await log(u, 'user', u.id, 'login');
   res.json(pubUser(u));
 }));

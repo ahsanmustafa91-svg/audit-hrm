@@ -45,7 +45,10 @@ const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
 let ME = null, S = {}, PUB = {}, W = null, loginTab = 'in';
+const PORTAL = location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'emp';
+document.body.classList.add(PORTAL === 'admin' ? 'p-admin' : 'p-emp');
 const isHR = () => ME && (ME.role === 'admin' || ME.role === 'hr');
+const adminUI = () => PORTAL === 'admin' && isHR();
 
 /* ================= checklist ================= */
 function checklist(r) {
@@ -70,11 +73,13 @@ const mkEmail = r => { const n = (r.personal?.name || '').toLowerCase().replace(
 /* ================= login ================= */
 async function vLogin() {
   try { PUB = await api('GET', '/api/public-settings'); } catch {}
-  root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>${esc(PUB.firmName || 'Audit Firm')} HRM</div>
-  <div><h1>People, leave and payroll in one place.</h1><ul><li>New-entrant onboarding with documents and staff codes</li><li>Leave requests, approvals and balances</li><li>Monthly payroll with payslips and bank file</li><li>Reimbursement claims with receipts</li></ul></div>
-  <p class="small" style="color:#D8CDEB">Secure sign-in · your data is stored in the firm's database</p></div>
-  <div class="form">${PUB.allowSignup ? `<div class="tabs"><button class="${loginTab === 'in' ? 'on' : ''}" data-tab="in">Sign in</button><button class="${loginTab === 'up' ? 'on' : ''}" data-tab="up">New joiner</button></div>` : ''}
-  ${loginTab === 'in' || !PUB.allowSignup ? `<h2>Sign in</h2><form id="lf" class="grid">
+  root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>${esc(PUB.firmName || 'Audit Firm')} · ${PORTAL === 'admin' ? 'HR Admin Portal' : 'Employee Portal'}</div>
+  ${PORTAL === 'admin' ? `<div><h1>HR administration</h1><ul><li>Onboarding, staff database and staff codes</li><li>Leave approvals, balances and holidays</li><li>Monthly payroll, payslips and bank file</li><li>Reimbursement approvals and firm settings</li></ul></div>
+  <p class="small" style="color:#D8CDEB">For HR and administrators only · <a href="/" style="color:#fff">Go to the Employee Portal</a></p>`
+  : `<div><h1>Your HR, in one place.</h1><ul><li>Apply for leave and see your balances</li><li>Submit reimbursement claims with receipts</li><li>Download your monthly payslips</li><li>New joiners: complete your onboarding form</li></ul></div>
+  <p class="small" style="color:#D8CDEB">Staff self-service · HR team? <a href="/admin" style="color:#fff">HR Admin Portal</a></p>`}</div>
+  <div class="form">${PUB.allowSignup && PORTAL === 'emp' ? `<div class="tabs"><button class="${loginTab === 'in' ? 'on' : ''}" data-tab="in">Sign in</button><button class="${loginTab === 'up' ? 'on' : ''}" data-tab="up">New joiner</button></div>` : ''}
+  ${loginTab === 'in' || !PUB.allowSignup || PORTAL === 'admin' ? `<h2>${PORTAL === 'admin' ? 'HR sign in' : 'Sign in'}</h2><form id="lf" class="grid">
     <label class="f">Email<input name="email" type="email" required autocomplete="username"></label>
     <label class="f">Password<input name="password" type="password" required autocomplete="current-password"></label>
     <p class="err" id="le"></p><button class="btn">Sign in</button></form>`
@@ -85,7 +90,7 @@ async function vLogin() {
   $$('[data-tab]').forEach(b => b.onclick = () => { loginTab = b.dataset.tab; vLogin(); });
   const form = $('#lf') || $('#rf');
   form.onsubmit = async e => {
-    e.preventDefault(); const d = Object.fromEntries(new FormData(form));
+    e.preventDefault(); const d = Object.fromEntries(new FormData(form)); d.portal = PORTAL;
     try { ME = await api('POST', form.id === 'lf' ? '/api/login' : '/api/register', d); location.hash = ''; boot(); }
     catch (er) { $('#le').textContent = er.message; }
   };
@@ -103,29 +108,35 @@ function forceChange() {
 
 /* ================= shell & routing ================= */
 function navItems() {
-  const r = ME.role, n = [];
+  const r = ME.role;
+  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['new', 'New entrant'], ['staff', 'Staff'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
   if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
-  if (isHR()) n.push(['HR', [['dash', 'Dashboard'], ['new', 'New entrant'], ['staff', 'Staff'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]);
-  if (r === 'manager') n.push(['Team', [['dash', 'Team dashboard'], ['approvals', 'Approvals'], ['staff', 'My team']]]);
-  if (ME.staff_id) n.push(['My space', [['me', 'My profile'], ['myleave', 'My leave'], ['myclaims', 'My claims'], ['payslips', 'My payslips']]]);
+  const n = [['', [['home', 'Home'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
+  if (r === 'manager') n[0][1].splice(1, 0, ['approvals', 'Approvals'], ['team', 'My team']);
   return n;
 }
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip'];
+const EMP_ROUTES = ['home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
-  root.innerHTML = `<div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')} HRM</div>
+  root.innerHTML = `<div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
   ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${t}</a>`).join('')}`).join('')}
-  <div class="who">${esc(ME.name)} · ${ROLES[ME.role]}<br><button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
-  $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; location.hash = ''; render(); };
+  <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
+  $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
 }
 const loading = cur => shell('<p class="muted">Loading…</p>', cur);
 async function render() {
   if (!ME) return vLogin();
-  const h = location.hash.slice(1) || (isHR() || ME.role === 'manager' ? 'dash' : ME.role === 'joiner' ? 'my' : 'me');
-  const [k, id] = h.split('-');
+  if (PORTAL === 'admin' && !isHR()) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>HR Admin Portal</div></div><div class="form"><h2>This portal is for HR staff</h2><p class="muted">Your account uses the Employee Portal.</p><a class="btn" href="/">Go to the Employee Portal</a></div></div>`; return; }
+  if (PORTAL === 'emp' && isHR() && !ME.staff_id) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>Employee Portal</div></div><div class="form"><h2>Your account is an HR administrator account</h2><p class="muted">It isn't linked to a staff record, so there's nothing to show here.</p><a class="btn" href="/admin">Go to the HR Admin Portal</a></div></div>`; return; }
+  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home');
+  let [k, id] = h.split('-');
+  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home';
+  if (ME.role === 'joiner' && k !== 'my') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, approvals: vApprovals, me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
-  try { await (routes[k] || vDash)(); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
+    claims: vClaimsHR, settings: vSettings, approvals: vApprovals, home: vHome, team: vStaff, me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+  try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
 window.addEventListener('hashchange', () => { if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
@@ -162,6 +173,25 @@ async function vDash() {
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
 }
 
+/* ================= employee home ================= */
+async function vHome() {
+  loading('home');
+  const [bal, lv, cl, ps] = await Promise.all([api('GET', '/api/leave/balance/' + ME.staff_id), api('GET', '/api/leave/requests?scope=mine'), api('GET', '/api/reimb?scope=mine'), api('GET', '/api/payslips/mine')]);
+  const d = ME.role === 'manager' ? await api('GET', '/api/dashboard') : null;
+  const hour = new Date().getHours();
+  const upcoming = lv.filter(l => l.status === 'Approved' && l.to >= today()).slice(0, 3);
+  const openClaims = cl.filter(c => ['Submitted', 'Manager approved', 'Approved'].includes(c.status));
+  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+  <div class="acts"><a class="btn ghost" href="#myclaims" id="qc">+ New claim</a><a class="btn" href="#myleave" id="ql">Apply for leave</a></div></div>
+  ${d ? `<a class="card kpi" href="#approvals" style="display:block;margin-bottom:14px;border-color:var(--p2)"><b>${d.teamLeave + d.teamClaims}</b><span class="muted small">Requests waiting for your approval · ${d.teamLeave} leave, ${d.teamClaims} claims</span></a>` : ''}
+  <h2 style="margin-bottom:10px">Leave balance</h2><div class="bal">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">of ${b.entitlement} days</div></div>`).join('')}</div>
+  <div class="grid g3" style="margin-top:14px">
+   <div class="card"><h2>Latest payslip</h2>${ps[0] ? `<p style="margin:10px 0 4px" class="muted small">${esc(ps[0].month)}</p><b style="font-family:'Inter Tight';font-size:26px;color:var(--p)">${rs(ps[0].net)}</b><p><a href="#slip-${ps[0].id}">View payslip ›</a></p>` : '<p class="muted">No payslips yet.</p>'}</div>
+   <div class="card"><h2>My leave</h2>${lv.filter(l => l.status === 'Pending').map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}</span>${pill(l.status)}</div>`).join('')}${upcoming.map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</span>${pill(l.status)}</div>`).join('') || (lv.some(l => l.status === 'Pending') ? '' : '<p class="muted">No pending or upcoming leave.</p>')}</div>
+   <div class="card"><h2>Open claims</h2>${openClaims.slice(0, 4).map(c => `<div class="row"><span>${esc(c.category)} · ${rs(c.amount)}</span>${pill(c.status)}</div>`).join('') || '<p class="muted">No open claims.</p>'}</div></div>`, 'home');
+  $('#ql').onclick = e => { e.preventDefault(); leaveForm(null); };
+}
+
 /* ================= staff list ================= */
 let flt = { q: '', st: '', sec: '', cat: '' };
 async function vStaff() {
@@ -173,12 +203,12 @@ async function vStaff() {
     $('#tb').innerHTML = rows.map(s => `<tr class="click" data-go="#staff-${s.id}"><td class="code">${esc(s.code || '—')}</td><td><b>${esc(s.personal?.name || 'Unnamed')}</b><br><span class="muted small">${esc(s.designation || CATS[s.category]?.t)}</span></td><td>${esc(s.section || '—')}</td><td>${esc(s.contract?.status || '—')}</td><td class="nowrap">${esc(s.doj || '')}</td><td>${pill(s.status)} <span class="small muted">${pct(s)}%</span></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No records match.</td></tr>';
     $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   };
-  shell(`<div class="head"><div><h1>${isHR() ? 'Staff database' : 'My team'}</h1><p class="muted">${all.length} records</p></div>${isHR() ? '<div class="acts"><a class="btn" href="#new">+ New entrant</a></div>' : ''}</div>
+  shell(`<div class="head"><div><h1>${adminUI() ? 'Staff database' : 'My team'}</h1><p class="muted">${all.length} records</p></div>${adminUI() ? '<div class="acts"><a class="btn" href="#new">+ New entrant</a></div>' : ''}</div>
   <div class="card"><div class="grid g4" style="margin-bottom:12px"><input id="q" placeholder="Search name, code, CNIC" value="${esc(flt.q)}">
   <select id="fcat"><option value="">All categories</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${flt.cat === k ? 'selected' : ''}>${v.t}</option>`).join('')}</select>
   <select id="fsec"><option value="">All sections</option>${SECTIONS.map(s => `<option ${flt.sec === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
   <select id="fst"><option value="">All file statuses</option>${['Draft', 'Submitted', 'In progress', 'Completed', 'Left'].map(s => `<option ${flt.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-  <table class="stack"><thead><tr><th>Staff code</th><th>Name</th><th>Section</th><th>Contract</th><th>Joined</th><th>File</th></tr></thead><tbody id="tb"></tbody></table></div>`, 'staff');
+  <table class="stack"><thead><tr><th>Staff code</th><th>Name</th><th>Section</th><th>Contract</th><th>Joined</th><th>File</th></tr></thead><tbody id="tb"></tbody></table></div>`, PORTAL === 'admin' ? 'staff' : 'team');
   $('#q').oninput = e => { flt.q = e.target.value; draw(); };
   [['#fcat', 'cat'], ['#fsec', 'sec'], ['#fst', 'st']].forEach(([i, k]) => $(i).onchange = e => { flt[k] = e.target.value; draw(); });
   draw();
@@ -194,16 +224,16 @@ async function vProfile(id, self) {
   const ini = (p.name || '?').split(' ').map(x => x[0]).slice(0, 2).join('');
   const bal = await api('GET', '/api/leave/balance/' + id).catch(() => []);
   let users = [];
-  if (isHR()) users = await api('GET', '/api/users');
+  if (adminUI()) users = await api('GET', '/api/users');
   const mgr = users.find(u => u.id === +r.manager_id);
   const fileLinks = k => r.files.filter(f => f.kind === k).map(f => `<a href="/api/files/${f.id}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(' ') || '<span class="muted">—</span>';
   shell(`<div class="head"><div><p class="muted small">${self ? 'My profile' : 'Staff › Profile'}</p><h1>${esc(p.name || 'Unnamed joiner')}</h1></div>
-  ${isHR() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : 'Continue onboarding'}</a></div>` : ''}</div>
+  ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : 'Continue onboarding'}</a></div>` : ''}</div>
   <div class="prof"><div class="card">${photo ? `<img class="photo" src="/api/files/${photo.id}" alt="">` : `<div class="photo">${esc(ini)}</div>`}
    <p style="margin:14px 0 2px" class="code">${esc(r.code || 'Code not allotted')}</p><p class="muted small" style="margin:0">${esc(r.designation || '')}${r.section ? ' · ' + esc(r.section) : ''}</p>
    <p>${pill(r.status)}</p><div class="bar"><i style="width:${pct(r)}%"></i></div><p class="small muted">${pct(r)}% of onboarding checklist</p>
    <p class="small">Login: ${r.login ? `${esc(r.login.email)} · ${ROLES[r.login.role]}` : '<span class="muted">none</span>'}</p>
-   ${isHR() ? `<p class="small">Reporting manager: ${mgr ? esc(mgr.name) : '<span class="muted">not set</span>'}</p>` : ''}
+   ${adminUI() ? `<p class="small">Reporting manager: ${mgr ? esc(mgr.name) : '<span class="muted">not set</span>'}</p>` : ''}
    <h3 style="margin-top:16px">Checklist</h3>${cl.map(([t, d]) => `<div class="small" style="padding:4px 0">${d ? '✓' : '○'} <span class="${d ? '' : 'muted'}">${esc(t)}</span></div>`).join('')}</div>
   <div><div class="card"><h2>Personal & contact</h2><dl>
    <dt>Father's name</dt><dd>${esc(p.father || '—')}</dd><dt>Date of birth</dt><dd>${esc(p.dob || '—')}</dd><dt>CNIC</dt><dd>${esc(p.cnic || '—')}</dd><dt>Gender</dt><dd>${esc(p.gender || '—')}</dd>
@@ -215,8 +245,8 @@ async function vProfile(id, self) {
   <div class="card"><h2>Leave balance ${new Date().getFullYear()}</h2><div class="bal" style="margin-top:12px">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">${b.taken} taken · ${b.pending} pending of ${b.entitlement}</div></div>`).join('')}</div></div>
   <div class="card"><h2>Documents on file</h2><dl>${formsFor(r.category).map(k => `<dt>${FORMS[k]}</dt><dd>${r.files.some(f => f.kind === 'form_' + k) ? fileLinks('form_' + k) : get(r, 'forms.' + k + '.r') ? 'Received (paper)' : '<span class="muted">Pending</span>'}</dd>`).join('')}
    ${Object.entries(DOCS).map(([k, t]) => `<dt>${t}</dt><dd>${fileLinks(k)}</dd>`).join('')}</dl></div>
-  ${isHR() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
-  if (!isHR()) return;
+  ${adminUI() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
+  if (!adminUI()) return;
   if ($('#del')) $('#del').onclick = () => ask(`Delete the entire file of ${p.name || 'this person'}, including documents, leave, claims and payslips? This cannot be undone.`, async () => { await api('DELETE', '/api/staff/' + r.id); toast('Record deleted'); location.hash = '#staff'; }, 'Delete');
   $('#left').onclick = () => {
     if (r.status === 'Left') return ask('Re-activate this staff member?', async () => { const { files, history, login, ...d } = r; await api('PUT', '/api/staff/' + r.id, { ...d, status: 'Completed', exit_date: '' }); render(); }, 'Re-activate');
@@ -549,7 +579,7 @@ async function vMyPayslips() {
   ${rows.map(r => `<tr><td><b>${esc(r.month)}</b></td><td class="num">${rs(r.net)}</td><td class="right"><a class="btn sm ghost" href="#slip-${r.id}">View</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No payslips yet. They appear here once HR finalizes payroll.</td></tr>'}</tbody></table></div>`, 'payslips');
 }
 async function vSlip(id) {
-  loading(isHR() ? 'payroll' : 'payslips');
+  loading(PORTAL === 'admin' ? 'payroll' : 'payslips');
   const d = await api('GET', '/api/payslips/' + id);
   const mName = new Date(d.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   const lines = (o, labels) => Object.keys(labels).map(k => [k, o[k]]).filter(([, v]) => v).map(([k, v]) => `<tr><td>${labels[k] || k}</td><td class="num">${rs(v)}</td></tr>`).join('');
@@ -562,7 +592,7 @@ async function vSlip(id) {
   <div><h3>Deductions</h3><table><tbody>${lines(d.deductions, DL) || '<tr><td class="muted">None</td><td></td></tr>'}<tr><td><b>Total deductions</b></td><td class="num"><b>${rs(d.deductions_total)}</b></td></tr></tbody></table>
   ${d.reimbursements ? `<h3 style="margin-top:14px">Reimbursements</h3><table><tbody><tr><td>Approved claims</td><td class="num">${rs(d.reimbursements)}</td></tr></tbody></table>` : ''}</div></div>
   <div class="net"><span>Net pay</span><span>${rs(d.net)}</span></div>
-  <p class="small muted" style="margin-top:14px">Paid to ${esc(d.bank || '—')} ${d.iban ? '· ' + esc(d.iban) : ''}. Annualised taxable income ${rs(d.taxable_annualised)} (medical exemption ${rs(d.medical_exempt)}/month). This is a computer-generated payslip.</p></div>`, isHR() ? 'payroll' : 'payslips');
+  <p class="small muted" style="margin-top:14px">Paid to ${esc(d.bank || '—')} ${d.iban ? '· ' + esc(d.iban) : ''}. Annualised taxable income ${rs(d.taxable_annualised)} (medical exemption ${rs(d.medical_exempt)}/month). This is a computer-generated payslip.</p></div>`, PORTAL === 'admin' ? 'payroll' : 'payslips');
 }
 
 /* ================= settings ================= */
