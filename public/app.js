@@ -1,6 +1,5 @@
 {
 /* ================= constants ================= */
-const SECTIONS = ['Audit & Assurance', 'Tax', 'Advisory', 'Corporate & Secretarial', 'IT Audit', 'Finance & Admin', 'HR', 'IT'];
 const CATS = { employee: { t: 'Employee', d: 'Permanent or contract staff' }, trainee: { t: 'Trainee', d: 'CA / ACCA articles' }, other: { t: 'Other', d: 'Intern, consultant, short term' } };
 const FORMS = { app: 'Employee application form', src: 'Staff record card', evc: 'Consent for employment verification', gis: 'GIS (group insurance) form' };
 const formsFor = c => c === 'employee' ? ['app', 'src', 'evc', 'gis'] : ['src', 'gis'];
@@ -44,7 +43,7 @@ function ask(msg, ok, label = 'Confirm') {
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
-let ME = null, S = {}, PUB = {}, W = null, loginTab = 'in';
+let ME = null, S = {}, PUB = {}, W = null, loginTab = 'in', ORG = [];
 const PORTAL = location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'emp';
 document.body.classList.add(PORTAL === 'admin' ? 'p-admin' : 'p-emp');
 const isHR = () => ME && (ME.role === 'admin' || ME.role === 'hr');
@@ -119,19 +118,21 @@ function forceChange() {
 /* ================= shell & routing ================= */
 function navItems() {
   const r = ME.role;
-  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['new', 'New entrant'], ['staff', 'Staff'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
+  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['new', 'New entrant'], ['staff', 'Staff'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
   if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
-  const n = [['', [['home', 'Home'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
-  if (r === 'manager') n[0][1].splice(1, 0, ['approvals', 'Approvals'], ['team', 'My team']);
+  const n = [['', [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
+  if (r === 'manager') n[0][1].splice(2, 0, ['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
   return n;
 }
-const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst'];
-const EMP_ROUTES = ['card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff'];
+const EMP_ROUTES = ['attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
-  root.innerHTML = `<div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
+  root.innerHTML = `<div class="mhead"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}</div><div><button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="mout">Sign out</button></div></div><div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
   ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${t}</a>`).join('')}`).join('')}
-  <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
+  <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
+  $$('.inst-btn').forEach(b => b.onclick = installApp);
+  $('#mout').onclick = () => $('#out').click();
   $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
 }
@@ -145,13 +146,13 @@ async function render() {
   if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
 window.addEventListener('hashchange', () => { if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
-  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); } catch { ME = null; }
+  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); } catch { ME = null; }
   render();
 }
 
@@ -179,7 +180,7 @@ async function vDash() {
    ${open.map(s => `<tr class="click" data-go="#staff-${s.id}"><td><b>${esc(s.personal?.name || 'Unnamed')}</b><br><span class="muted small">${esc(CATS[s.category]?.t)} · ${esc(s.status)}</span></td><td class="nowrap">${esc(s.doj || '')}</td><td><div class="bar"><i style="width:${pct(s)}%"></i></div><span class="small muted">${pct(s)}%</span></td><td class="small">${esc(pending(s)[0] || '—')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No open files.</p>'}</div>
   <div><div class="card"><h2>On leave today</h2>${d.onLeaveToday.length ? d.onLeaveToday.map(x => `<div class="row"><b>${esc(x.name)}</b><span class="muted small">${esc(x.type)}</span></div>`).join('') : '<p class="muted">Everyone is in today.</p>'}</div>
   <div class="card"><h2>Payroll</h2><p>${d.lastRun ? `Latest: <b>${esc(d.lastRun.month)}</b> ${runPill(d.lastRun.status)}` : 'No payroll yet.'}</p><a class="btn ghost sm" href="#payroll">Open payroll</a></div>
-  <div class="card"><h2>Headcount by section</h2>${d.bySection.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 2fr 30px;gap:10px;align-items:center;padding:4px 0"><span class="small">${esc(x.section)}</span><div class="bar"><i style="width:${x.n / max * 100}%"></i></div><span class="small right">${x.n}</span></div>`).join('') || '<p class="muted">No staff yet.</p>'}</div></div></div>`, 'dash');
+  <div class="card"><h2>Headcount by partner group</h2>${d.bySection.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 2fr 30px;gap:10px;align-items:center;padding:4px 0"><span class="small">${esc(x.section)}</span><div class="bar"><i style="width:${x.n / max * 100}%"></i></div><span class="small right">${x.n}</span></div>`).join('') || '<p class="muted">No staff yet.</p>'}</div></div></div>`, 'dash');
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   $('#invite').onclick = inviteJoiner;
 }
@@ -206,6 +207,211 @@ async function vCard(id) {
   shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>${cardHtml(r)}`, PORTAL === 'admin' ? 'staff' : 'me');
 }
 
+/* ================= org helpers ================= */
+const orgOptions = (selPid, selSid, onlyActive = true) => ORG.filter(p => p.active || !onlyActive).map(p => `<optgroup label="${esc(p.name)}">${p.subs.filter(s => s.active || !onlyActive).map(s => `<option value="${p.id}:${s.id}" ${+selPid === p.id && +selSid === s.id ? 'selected' : ''}>${esc(p.name)} › ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+const orgLabel = (pid, sid) => { const p = ORG.find(x => x.id === +pid), s = p?.subs.find(x => x.id === +sid); return p && s ? `${p.name} › ${s.name}` : ''; };
+async function loadOrg() { try { ORG = await api('GET', '/api/org'); } catch { ORG = []; } }
+
+/* ================= maps (Leaflet, loaded on demand) ================= */
+let leafletP = null;
+function leaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletP) leafletP = new Promise((ok, no) => {
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.append(c);
+    const s = document.createElement('script'); s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; s.onload = () => ok(window.L); s.onerror = no; document.head.append(s);
+    setTimeout(() => no(new Error('map timeout')), 8000);
+  });
+  return leafletP;
+}
+async function drawMap(el, places, me, extra = []) {
+  if (!el) return null;
+  try {
+    const L = await leaflet();
+    el.innerHTML = '';
+    const m = L.map(el, { scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    const pts = [];
+    for (const p of places) { L.circle([p.lat, p.lng], { radius: p.radius_m, color: p.kind === 'office' ? '#4F2D7F' : '#7B5DA8', weight: 2, fillOpacity: .12 }).addTo(m).bindTooltip(p.name); L.circleMarker([p.lat, p.lng], { radius: 5, color: '#4F2D7F', fillOpacity: 1 }).addTo(m); pts.push([p.lat, p.lng]); }
+    for (const x of extra) { L.circleMarker([x.lat, x.lng], { radius: 6, color: x.late ? '#a15c00' : '#1f7a4d', fillOpacity: .9 }).addTo(m).bindTooltip(x.label); pts.push([x.lat, x.lng]); }
+    if (me) { L.circleMarker([me.lat, me.lng], { radius: 8, color: '#b42318', fillColor: '#ff6b5b', fillOpacity: 1 }).addTo(m).bindTooltip('You are here', { permanent: true, direction: 'top' }); pts.push([me.lat, me.lng]); }
+    if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); else m.setView([24.8607, 67.0011], 11);
+    return m;
+  } catch { el.innerHTML = '<p class="muted small" style="padding:12px">Map could not load (no internet for map tiles). Attendance still works.</p>'; return null; }
+}
+const distM = (a, b, c, d) => { const R = 6371000, t = x => x * Math.PI / 180, h = Math.sin(t(c - a) / 2) ** 2 + Math.cos(t(a)) * Math.cos(t(c)) * Math.sin(t(d - b) / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(h))); };
+const km = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m';
+function locate() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('This device cannot share its location.'));
+    navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      e => no(new Error(e.code === 1 ? 'Location permission was refused. Allow location for this app in your phone settings, then try again.' : e.code === 3 ? 'Finding your location took too long. Move near a window or outdoors and try again.' : 'Your location could not be found. Turn on GPS and try again.')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+function parseMapLink(s) {
+  s = decodeURIComponent(String(s || ''));
+  const m = s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
+  return m ? { lat: +m[1], lng: +m[2] } : null;
+}
+
+/* ================= my attendance (employee app) ================= */
+async function vMyAttend() {
+  loading('attend');
+  const me = await api('GET', '/api/attendance/me');
+  const t = me.today;
+  const state = me.on_leave && !t ? 'leave' : !t ? 'in' : !t.out_time ? 'out' : 'done';
+  shell(`<div class="head"><div><h1>Attendance</h1><p class="muted">${new Date(me.now.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · office starts ${esc(me.rules.start_time)} (grace ${me.rules.grace_min} min)</p></div></div>
+  <div class="grid g2"><div class="card att-card">
+    ${state === 'leave' ? `<p class="pill ok">On ${esc(me.on_leave)} today</p><p class="muted">No need to mark attendance.</p>` : ''}
+    ${t ? `<div class="att-times"><div><span class="muted small">Checked in</span><b>${esc(t.in_time || '—')}</b><span class="small">${esc(t.in_place || '')}${t.in_dist != null ? ' · ' + km(t.in_dist) : ''}</span>${t.late ? '<span class="pill warn">Late</span>' : ''}</div>
+      <div><span class="muted small">Checked out</span><b>${esc(t.out_time || '—')}</b><span class="small">${esc(t.out_place || '')}${t.out_dist != null ? ' · ' + km(t.out_dist) : ''}</span></div></div>` : ''}
+    ${state === 'in' || state === 'out' ? `<button class="btn att-btn" id="mark">${state === 'in' ? 'Check in' : 'Check out'}</button><p class="small muted" id="locmsg" style="text-align:center">Uses your phone's GPS. You must be within ${km(me.allowed[0]?.radius_m || 1000)} of the office or a client you are deployed to.</p>` : ''}
+    ${state === 'done' ? '<p class="pill ok" style="margin-top:12px">Done for today</p>' : ''}
+    <div class="sec">Where you can mark today</div>${me.allowed.map(a => `<div class="row" data-place="${a.id}"><div><b>${esc(a.name)}</b><div class="files">${esc(a.why)} · ${esc(a.address || '')}</div></div><span class="pill grey dist">${km(a.radius_m)} radius</span></div>`).join('') || '<p class="muted">No place is set up yet. Tell HR.</p>'}
+  </div><div class="card" style="padding:0;overflow:hidden"><div id="map" class="map"></div></div></div>
+  <div class="card"><div class="head" style="margin:0 0 8px"><h2>This month</h2><button class="btn sm ghost" id="corr">Forgot to mark? Ask for a correction</button></div><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Place</th><th></th></tr></thead><tbody>
+  ${me.history.map(h => `<tr><td class="nowrap">${new Date(h.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(h.in_time || '—')}</td><td>${esc(h.out_time || '—')}</td><td class="small">${esc(h.in_place || '')}</td><td>${h.late ? '<span class="pill warn">Late</span>' : ''}${h.source === 'manual' ? ' <span class="pill grey">Corrected</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet this month.</td></tr>'}</tbody></table></div>
+  ${me.requests.length ? `<div class="sec">Correction requests</div>${me.requests.map(r => `<div class="row"><span>${esc(r.date)} · ${esc(r.in_time)}–${esc(r.out_time || '')} · ${esc(r.reason)}</span>${pill(r.status)}</div>`).join('')}` : ''}</div>`, 'attend');
+  drawMap($('#map'), me.allowed, null);
+  if ($('#mark')) $('#mark').onclick = async () => {
+    const b = $('#mark'), msg = $('#locmsg'); b.disabled = true; b.textContent = 'Finding your location…';
+    try {
+      const pos = await locate();
+      $$('[data-place]').forEach(row => { const a = me.allowed.find(x => x.id === +row.dataset.place); const d = distM(pos.lat, pos.lng, a.lat, a.lng); const s = row.querySelector('.dist'); s.textContent = `${km(d)} away`; s.className = 'pill dist ' + (d <= a.radius_m ? 'ok' : 'bad'); });
+      drawMap($('#map'), me.allowed, pos);
+      b.textContent = 'Saving…';
+      const j = await api('POST', '/api/attendance/mark', { type: state, ...pos });
+      toast(`${state === 'in' ? 'Checked in' : 'Checked out'} at ${j.time} — ${j.place} (${km(j.distance)})${j.late ? ' · marked late' : ''}`);
+      vMyAttend();
+    } catch (e) { msg.textContent = e.message; msg.className = 'err'; msg.style.textAlign = 'center'; b.disabled = false; b.textContent = state === 'in' ? 'Try check in again' : 'Try check out again'; }
+  };
+  $('#corr').onclick = () => modal(`<h2>Attendance correction</h2><p class="small muted">For a day you were working but could not mark (no signal, phone off, forgot). Your manager or HR approves it.</p>
+    <form id="cf" class="grid"><label class="f">Date<input type="date" name="date" max="${me.now.date}" value="${me.now.date}" required></label>
+    <div class="grid g2"><label class="f">Arrived at<input type="time" name="in_time" value="09:00" required></label><label class="f">Left at<input type="time" name="out_time"></label></div>
+    <label class="f">Where were you?<select name="location_id">${me.allowed.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}<option value="">Somewhere else</option></select></label>
+    <label class="f">Reason<textarea name="reason" rows="2" required></textarea></label><p class="err" id="ce"></p>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Send request</button></div></form>`,
+    (m, close) => m.querySelector('#cf').onsubmit = async e => { e.preventDefault(); try { await api('POST', '/api/attendance/requests', Object.fromEntries(new FormData(e.target))); close(); toast('Correction sent'); vMyAttend(); } catch (er) { m.querySelector('#ce').textContent = er.message; } });
+}
+
+/* ================= attendance (HR and managers) ================= */
+let attTab = 'day', attDate = null, attMonth = null;
+async function vAttendHR() {
+  const navKey = PORTAL === 'admin' ? 'attendance' : 'teamatt';
+  loading(navKey);
+  attDate = attDate || today(); attMonth = attMonth || today().slice(0, 7);
+  const tabs = [['day', 'Daily'], ['month', 'Monthly summary'], ['corr', 'Corrections']];
+  let body = '', after = () => {};
+  if (attTab === 'day') {
+    const [d, locs] = await Promise.all([api('GET', '/api/attendance/day?date=' + attDate), api('GET', '/api/locations')]);
+    const S2 = d.summary;
+    body = `<div class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:14px"><label class="f">Date<input type="date" id="ad" value="${attDate}" max="${today()}"></label>${!d.working ? '<span class="pill grey">Weekend or holiday</span>' : ''}</div>
+     <div class="grid g4"><div class="card kpi"><b>${S2.present}</b><span class="muted small">Present of ${S2.total}</span></div><div class="card kpi"><b>${S2.late}</b><span class="muted small">Late</span></div><div class="card kpi"><b>${S2.leave}</b><span class="muted small">On leave</span></div><div class="card kpi"><b>${S2.not_marked}</b><span class="muted small">Not marked</span></div></div>
+     <div class="grid g2" style="margin-top:14px"><div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th>Status</th><th>In</th><th>Out</th><th>Place</th></tr></thead><tbody>
+     ${d.rows.map(r => `<tr class="click" data-go="#attstaff-${r.staff_id}_${attDate.slice(0, 7)}"><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.section || '')}${r.deployed ? ' · at ' + esc(r.deployed) : ''}</div></td><td>${pill(r.status === 'Present' ? 'Approved' : r.status === 'Late' ? 'Pending' : r.status === 'Not marked' ? 'Rejected' : 'Cancelled').replace(/>[^<]+</, '>' + esc(r.status) + '<')}${r.leave ? `<div class="small muted">${esc(r.leave)}</div>` : ''}</td>
+     <td>${esc(r.in_time || '—')}</td><td>${esc(r.out_time || '—')}</td><td class="small">${esc(r.in_place || '')}${r.in_dist != null ? ` <span class="muted">${km(r.in_dist)}</span>` : ''}${r.source === 'manual' ? ' <span class="pill grey">Corrected</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No staff.</td></tr>'}</tbody></table></div>
+     <div class="card" style="padding:0;overflow:hidden"><div id="map" class="map tall"></div></div></div>`;
+    after = () => {
+      $('#ad').onchange = e => { attDate = e.target.value; vAttendHR(); };
+      drawMap($('#map'), locs.filter(l => l.active).map(l => ({ ...l, name: l.client_name ? `${l.client_name} — ${l.name}` : l.name })), null, d.rows.filter(r => r.in_lat).map(r => ({ lat: r.in_lat, lng: r.in_lng, late: r.late, label: `${r.name} ${r.in_time}` })));
+    };
+  } else if (attTab === 'month') {
+    const m = await api('GET', '/api/attendance/month?month=' + attMonth);
+    body = `<div class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:14px"><label class="f">Month<input type="month" id="am" value="${attMonth}"></label><span style="flex:1"></span>${adminUI() ? `<button class="btn" id="topay">Use absences in ${esc(attMonth)} payroll</button>` : ''}</div>
+     <div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th class="num">Working days</th><th class="num">Present</th><th class="num">Late</th><th class="num">On leave</th><th class="num">Absent</th><th class="num">Corrected</th></tr></thead><tbody>
+     ${m.rows.map(r => `<tr class="click" data-go="#attstaff-${r.staff_id}_${attMonth}"><td><b>${esc(r.name)}</b> <span class="small muted code">${esc(r.code || '')}</span><div class="small muted">${esc(r.section || '')}</div></td><td class="num">${r.working_days}</td><td class="num">${r.present}</td><td class="num">${r.late || '—'}</td><td class="num">${r.leave || '—'}</td>
+     <td class="num">${r.absent ? `<b style="color:var(--bad)">${r.absent}</b><div class="small muted">${r.absent_dates.map(x => x.slice(8)).join(', ')}</div>` : '—'}</td><td class="num">${r.manual || '—'}</td></tr>`).join('')}</tbody></table>
+     <p class="small muted">Counts working days up to today. Absent = a working day with no attendance and no approved leave. ${adminUI() ? 'The button copies each person\'s absent days into that month\'s payroll (days without pay).' : ''}</p></div>`;
+    after = () => {
+      $('#am').onchange = e => { attMonth = e.target.value; vAttendHR(); };
+      if ($('#topay')) $('#topay').onclick = () => ask(`Copy absent days for ${attMonth} into payroll? They are deducted as days without pay when the payroll is worked out.`, async () => { const j = await api('POST', `/api/attendance/month/${attMonth}/to-payroll`); toast(`${j.staff_with_absence} staff with absences sent to payroll`); }, 'Copy to payroll');
+    };
+  } else {
+    const rows = await api('GET', '/api/attendance/requests');
+    body = `<div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th>Date</th><th>Times</th><th>Place</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
+     ${rows.map(r => `<tr><td><b>${esc(r.staff_name)}</b></td><td class="nowrap">${esc(r.date)}</td><td>${esc(r.in_time)}–${esc(r.out_time || '')}</td><td class="small">${esc(r.place || 'Elsewhere')}</td><td class="small">${esc(r.reason)}</td><td>${pill(r.status)}</td>
+     <td class="nowrap">${r.status === 'Pending' && r.staff_id !== ME.staff_id ? `<button class="btn sm okb" data-ok="${r.id}">Approve</button> <button class="btn sm ghost" data-no="${r.id}">Reject</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No correction requests.</td></tr>'}</tbody></table></div>`;
+    after = () => bindDecide('/api/attendance/requests', vAttendHR);
+  }
+  shell(`<div class="head"><h1>${PORTAL === 'admin' ? 'Attendance' : 'Team attendance'}</h1></div><div class="tabs" style="margin-bottom:14px;max-width:560px">${tabs.map(([k, t]) => `<button class="${attTab === k ? 'on' : ''}" data-at="${k}">${t}</button>`).join('')}</div>${body}`, navKey);
+  $$('[data-at]').forEach(b => b.onclick = () => { attTab = b.dataset.at; vAttendHR(); });
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  after();
+}
+async function vAttStaff(arg) {
+  const [sid, month] = String(arg).split('_');
+  loading(PORTAL === 'admin' ? 'attendance' : 'teamatt');
+  const [rows, st] = await Promise.all([api('GET', `/api/attendance/staff/${sid}?month=${month}`), api('GET', '/api/staff/' + sid)]);
+  shell(`<div class="head"><div><p class="muted small"><a href="#${PORTAL === 'admin' ? 'attendance' : 'teamatt'}">Attendance</a> › ${esc(month)}</p><h1>${esc(st.personal?.name)}</h1><p class="small muted" style="margin:4px 0 0">${esc(st.section || '')}</p></div></div>
+  <div class="grid g2"><div class="card scroll"><table class="stack"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Place (distance, GPS accuracy)</th></tr></thead><tbody>
+  ${rows.map(h => `<tr><td class="nowrap">${new Date(h.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(h.in_time || '—')} ${h.late ? '<span class="pill warn">Late</span>' : ''}</td><td>${esc(h.out_time || '—')}</td><td class="small">${esc(h.in_place || '—')}${h.in_dist != null ? ` · ${km(h.in_dist)}` : ''}${h.in_acc ? ` · ±${Math.round(h.in_acc)} m` : ''}${h.source === 'manual' ? ' <span class="pill grey">Corrected</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No attendance this month.</td></tr>'}</tbody></table></div>
+  <div class="card" style="padding:0;overflow:hidden"><div id="map" class="map tall"></div></div></div>`, PORTAL === 'admin' ? 'attendance' : 'teamatt');
+  drawMap($('#map'), [], null, rows.filter(r => r.in_lat).map(r => ({ lat: r.in_lat, lng: r.in_lng, late: r.late, label: `${r.date} ${r.in_time}` })));
+}
+
+/* ================= clients, sites & deployments ================= */
+let depFilter = 'current';
+function siteForm(site, clients, after) {
+  const s = site || { kind: clients ? 'client' : 'office', radius_m: S.attendance?.default_radius || 1000 };
+  modal(`<h2>${s.id ? 'Edit' : 'New'} ${s.kind === 'office' ? 'office location' : 'client site'}</h2><form id="sf" class="grid">
+   ${s.kind === 'client' ? `<label class="f">Client<select name="client_id" required>${clients.map(c => `<option value="${c.id}" ${+s.client_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
+   <label class="f">Name<input name="name" required value="${esc(s.name || '')}" placeholder="${s.kind === 'office' ? 'Head Office' : 'Factory, head office…'}"></label>
+   <label class="f">Address<input name="address" value="${esc(s.address || '')}"></label>
+   <label class="f">Paste a Google Maps link or "lat, lng" (optional)<input id="ml" placeholder="https://www.google.com/maps/place/…/@24.84,67.02,17z"></label>
+   <div class="grid g3"><label class="f">Latitude<input name="lat" required value="${s.lat ?? ''}" inputmode="decimal"></label><label class="f">Longitude<input name="lng" required value="${s.lng ?? ''}" inputmode="decimal"></label><label class="f">Allowed radius (m)<input type="number" name="radius_m" min="50" max="20000" value="${s.radius_m}"></label></div>
+   <div><button type="button" class="btn ghost sm" id="here">Use my current location</button> <span class="small muted" id="hm">Stand at the place and press this for the most exact point.</span></div>
+   <div id="pm" class="map" style="height:240px"></div><p class="small muted">Tip: click the map to move the point.</p>
+   ${s.id ? `<label class="chk"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="se"></p>
+   <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, async (m, close) => {
+    const f = m.querySelector('#sf'); let map = null, mk = null, circ = null;
+    const show = async () => { const lat = +f.lat.value, lng = +f.lng.value; if (!lat || !lng) return; try { const L = await leaflet(); if (!map) { map = L.map(m.querySelector('#pm')); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map); map.on('click', e => { f.lat.value = e.latlng.lat.toFixed(6); f.lng.value = e.latlng.lng.toFixed(6); show(); }); }
+      if (mk) mk.remove(); if (circ) circ.remove(); mk = L.marker([lat, lng]).addTo(map); circ = L.circle([lat, lng], { radius: +f.radius_m.value || 1000, color: '#4F2D7F', fillOpacity: .1 }).addTo(map); map.fitBounds(circ.getBounds()); } catch { m.querySelector('#pm').innerHTML = '<p class="muted small" style="padding:10px">Map unavailable; enter the coordinates.</p>'; } };
+    show(); f.lat.onchange = f.lng.onchange = f.radius_m.onchange = show;
+    m.querySelector('#ml').oninput = e => { const p = parseMapLink(e.target.value); if (p) { f.lat.value = p.lat; f.lng.value = p.lng; show(); } };
+    m.querySelector('#here').onclick = async () => { const h = m.querySelector('#hm'); h.textContent = 'Locating…'; try { const p = await locate(); f.lat.value = p.lat.toFixed(6); f.lng.value = p.lng.toFixed(6); h.textContent = `Got it (accurate to ±${Math.round(p.accuracy)} m).`; show(); } catch (e) { h.textContent = e.message; } };
+    f.onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); d.kind = s.kind; d.id = s.id; if (s.id) d.active = !!f.active?.checked;
+      try { await api('POST', '/api/locations', d); close(); toast('Saved'); after(); } catch (er) { m.querySelector('#se').textContent = er.message; } };
+  });
+}
+async function vClients() {
+  loading('clients');
+  const [clients, deps, staff] = await Promise.all([api('GET', '/api/clients'), api('GET', '/api/deployments'), api('GET', '/api/staff')]);
+  const now = today(), list = deps.filter(d => depFilter === 'all' || d.to_date >= now);
+  const active = staff.filter(s => ['In progress', 'Completed'].includes(s.status));
+  shell(`<div class="head"><div><h1>Clients & teams</h1><p class="muted">Client sites are where deployed staff can mark attendance (within each site's radius).</p></div><div class="acts"><button class="btn ghost" id="nc">+ Client</button><button class="btn" id="dep">Deploy a team</button></div></div>
+  <div class="grid g3">${clients.map(c => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-ce="${c.id}">Edit</button></div>
+   <p class="small muted" style="margin:4px 0 8px">${esc(c.industry || '')}${c.partner_name ? ' · Partner: ' + esc(c.partner_name) : ''}${c.active ? '' : ' · inactive'}</p>
+   ${c.sites.map(s => `<div class="row" style="padding:8px 0"><div><b class="small">${esc(s.name)}</b><div class="files">${esc(s.address || '')} · ${km(s.radius_m)} radius · <a href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">map</a></div></div><button class="btn sm ghost" data-se="${s.id}">Edit</button></div>`).join('') || '<p class="small" style="color:var(--warn)">No site yet: staff cannot mark attendance here.</p>'}
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span class="pill">${c.deployed_today} deployed today</span><button class="btn sm ghost" data-sa="${c.id}">+ Site</button></div></div>`).join('') || '<div class="card muted">No clients yet. Add one to deploy teams.</div>'}</div>
+  <div class="card scroll" style="margin-top:14px"><div class="head" style="margin:0 0 8px"><h2>Deployments</h2><div class="tabs"><button class="${depFilter === 'current' ? 'on' : ''}" data-df="current">Current & upcoming</button><button class="${depFilter === 'all' ? 'on' : ''}" data-df="all">All</button></div></div>
+  <table class="stack"><thead><tr><th>Client</th><th>Staff</th><th>Engagement</th><th>Role</th><th>From</th><th>To</th><th></th></tr></thead><tbody>
+  ${list.map(d => `<tr><td><b>${esc(d.client_name)}</b><div class="small muted">${esc(d.site_name || '')}</div></td><td>${esc(d.staff_name)} <span class="small muted code">${esc(d.code || '')}</span></td><td class="small">${esc(d.engagement || '')}</td><td class="small">${esc(d.role || '')}</td><td class="nowrap">${esc(d.from_date)}</td><td class="nowrap">${esc(d.to_date)}</td><td><button class="btn sm ghost" data-dd="${d.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No deployments.</td></tr>'}</tbody></table></div>`, 'clients');
+  const clientForm = c => modal(`<h2>${c ? 'Edit' : 'New'} client</h2><form id="cf" class="grid"><label class="f">Client name<input name="name" required value="${esc(c?.name || '')}"></label>
+   <div class="grid g2"><label class="f">Industry<input name="industry" value="${esc(c?.industry || '')}"></label><label class="f">Engagement partner<select name="partner_id"><option value="">—</option>${ORG.map(p => `<option value="${p.id}" ${c?.partner_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+   <label class="f">Client contact<input name="contact_name" value="${esc(c?.contact_name || '')}"></label><label class="f">Contact phone<input name="contact_phone" value="${esc(c?.contact_phone || '')}"></label></div>
+   ${c ? `<label class="chk"><input type="checkbox" name="active" ${c.active ? 'checked' : ''}>Active client</label>` : ''}<p class="err" id="ce"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+    (m, close) => m.querySelector('#cf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = c?.id; if (c) d.active = !!e.target.active.checked;
+      try { const j = await api('POST', '/api/clients', d); close(); toast('Saved'); if (!c) { const fresh = await api('GET', '/api/clients'); siteForm({ kind: 'client', client_id: j.id, radius_m: S.attendance?.default_radius || 1000 }, fresh, vClients); } else vClients(); } catch (er) { m.querySelector('#ce').textContent = er.message; } });
+  $('#nc').onclick = () => clientForm(null);
+  $$('[data-ce]').forEach(b => b.onclick = () => clientForm(clients.find(c => c.id === +b.dataset.ce)));
+  $$('[data-se]').forEach(b => b.onclick = () => siteForm(clients.flatMap(c => c.sites).find(s => s.id === +b.dataset.se), clients, vClients));
+  $$('[data-sa]').forEach(b => b.onclick = () => siteForm({ kind: 'client', client_id: +b.dataset.sa, radius_m: S.attendance?.default_radius || 1000 }, clients, vClients));
+  $$('[data-df]').forEach(b => b.onclick = () => { depFilter = b.dataset.df; vClients(); });
+  $$('[data-dd]').forEach(b => b.onclick = () => ask('Remove this deployment?', async () => { await api('DELETE', '/api/deployments/' + b.dataset.dd); vClients(); }, 'Remove'));
+  $('#dep').onclick = () => modal(`<h2>Deploy a team</h2><form id="df" class="grid"><label class="f">Client<select name="client_id" id="dc" required><option value="">Select…</option>${clients.filter(c => c.active).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
+   <label class="f">Site<select name="location_id" id="dl"></select></label><label class="f">Engagement<input name="engagement" placeholder="Statutory audit FY2026"></label>
+   <div class="grid g3"><label class="f">From<input type="date" name="from_date" value="${now}" required></label><label class="f">To<input type="date" name="to_date" required></label><label class="f">Role<select name="role"><option>Team member</option><option>Team lead</option><option>Manager</option></select></label></div>
+   <div class="sec" style="margin:4px 0 0">Team</div><div class="team-pick">${ORG.map(p => { const ppl = active.filter(s => +s.partner_id === p.id); return ppl.length ? `<div class="small muted" style="margin-top:6px">${esc(p.name)}</div>${ppl.map(s => `<label class="chk"><input type="checkbox" name="staff" value="${s.id}">${esc(s.personal?.name)} <span class="muted small">${esc((s.section || '').split('› ')[1] || '')} · ${esc(s.designation || '')}</span></label>`).join('')}` : ''; }).join('')}
+   ${active.filter(s => !ORG.some(p => p.id === +s.partner_id)).map(s => `<label class="chk"><input type="checkbox" name="staff" value="${s.id}">${esc(s.personal?.name)}</label>`).join('')}</div>
+   <p class="err" id="de"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Deploy</button></div></form>`, (m, close) => {
+    const dc = m.querySelector('#dc'), dl = m.querySelector('#dl');
+    dc.onchange = () => { const c = clients.find(x => x.id === +dc.value); dl.innerHTML = (c?.sites || []).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('') || '<option value="">No site — add one first</option>'; };
+    m.querySelector('#df').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), d = Object.fromEntries(f); d.staff_ids = f.getAll('staff');
+      if (!d.staff_ids.length) { m.querySelector('#de').textContent = 'Tick at least one person.'; return; }
+      try { await api('POST', '/api/deployments', d); close(); toast('Team deployed'); vClients(); } catch (er) { m.querySelector('#de').textContent = er.message; } };
+  });
+}
+
 /* ================= employee home ================= */
 async function vHome() {
   loading('home');
@@ -230,11 +436,12 @@ function inviteJoiner() {
   modal(`<h2>Invite a new joiner</h2><p class="muted small">Creates their file and a login. They fill in the full onboarding form themselves in the Employee Portal; you review and complete it afterwards.</p>
   <form id="inv" class="grid"><label class="f">Full name<input name="name" required></label><label class="f">Personal email (their login)<input type="email" name="email" required></label>
   <div class="grid g2"><label class="f">Category<select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v.t}</option>`).join('')}</select></label><label class="f">Date of joining<input type="date" name="doj" required value="${today()}"></label>
-  <label class="f">Section<select name="section" required><option value="">Select…</option>${SECTIONS.map(x => `<option>${esc(x)}</option>`).join('')}</select></label><label class="f">Designation<input name="designation"></label></div>
+  <label class="f">Partner group › sub-section<select name="org" required><option value="">Select…</option>${orgOptions()}</select></label><label class="f">Designation<input name="designation"></label></div>
   <p class="err" id="ie"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Create invite</button></div></form>`,
   m => m.querySelector('#inv').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     try {
-      const { id } = await api('POST', '/api/staff', { category: f.category, status: 'Draft', doj: f.doj, section: f.section, designation: f.designation, personal: { name: f.name, email: f.email }, contract: { status: f.category === 'trainee' ? 'Trainee (articles)' : 'Probation', start: f.doj } });
+      const [pid, sid] = (f.org || '').split(':').map(Number);
+      const { id } = await api('POST', '/api/staff', { category: f.category, status: 'Draft', doj: f.doj, partner_id: pid || null, subsection_id: sid || null, section: orgLabel(pid, sid), designation: f.designation, personal: { name: f.name, email: f.email }, contract: { status: f.category === 'trainee' ? 'Trainee (articles)' : 'Probation', start: f.doj } });
       const j = await api('POST', `/api/staff/${id}/login`, { email: f.email, role: 'joiner' });
       const msg = `Dear ${f.name},\n\nWelcome to ${S.firmName}! Please complete your onboarding form before you join:\n\nEmployee Portal: ${location.origin}/\nEmail: ${j.email}\nTemporary password: ${j.temp}\n\nYou'll need your CNIC, 2 passport-size photos, copies of your academic and professional certificates, and your bank IBAN.\n\nRegards,\nHR Department`;
       m.querySelector('.card').innerHTML = `<h2>Invite ready</h2><p>Send this to ${esc(f.name)} by email or WhatsApp:</p><pre class="note" style="white-space:pre-wrap;font:13px/1.5 Inter">${esc(msg)}</pre>
@@ -251,14 +458,14 @@ async function vStaff() {
   const all = await api('GET', '/api/staff');
   const draw = () => {
     const q = flt.q.toLowerCase();
-    const rows = all.filter(s => (!q || [s.personal?.name, s.code, s.personal?.cnic, s.personal?.father].join(' ').toLowerCase().includes(q)) && (!flt.st || s.status === flt.st) && (!flt.sec || s.section === flt.sec) && (!flt.cat || s.category === flt.cat));
+    const rows = all.filter(s => (!q || [s.personal?.name, s.code, s.personal?.cnic, s.personal?.father].join(' ').toLowerCase().includes(q)) && (!flt.st || s.status === flt.st) && (!flt.sec || +s.partner_id === +flt.sec) && (!flt.cat || s.category === flt.cat));
     $('#tb').innerHTML = rows.map(s => `<tr class="click" data-go="#staff-${s.id}"><td class="code">${esc(s.code || '—')}</td><td><b>${esc(s.personal?.name || 'Unnamed')}</b><br><span class="muted small">${esc(s.designation || CATS[s.category]?.t)}</span></td><td>${esc(s.section || '—')}</td><td>${esc(s.contract?.status || '—')}</td><td class="nowrap">${esc(s.doj || '')}</td><td>${pill(s.status)} <span class="small muted">${pct(s)}%</span></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No records match.</td></tr>';
     $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   };
   shell(`<div class="head"><div><h1>${adminUI() ? 'Staff database' : 'My team'}</h1><p class="muted">${all.length} records</p></div>${adminUI() ? '<div class="acts"><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div>' : ''}</div>
   <div class="card"><div class="grid g4" style="margin-bottom:12px"><input id="q" placeholder="Search name, code, CNIC" value="${esc(flt.q)}">
   <select id="fcat"><option value="">All categories</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${flt.cat === k ? 'selected' : ''}>${v.t}</option>`).join('')}</select>
-  <select id="fsec"><option value="">All sections</option>${SECTIONS.map(s => `<option ${flt.sec === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+  <select id="fsec"><option value="">All partner groups</option>${ORG.map(p => `<option value="${p.id}" ${+flt.sec === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
   <select id="fst"><option value="">All file statuses</option>${['Draft', 'Submitted', 'In progress', 'Completed', 'Left'].map(s => `<option ${flt.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
   <table class="stack"><thead><tr><th>Staff code</th><th>Name</th><th>Section</th><th>Contract</th><th>Joined</th><th>File</th></tr></thead><tbody id="tb"></tbody></table></div>`, PORTAL === 'admin' ? 'staff' : 'team');
   if ($('#invite')) $('#invite').onclick = inviteJoiner;
@@ -362,7 +569,7 @@ function stepHtml(k) {
   const r = W.r, hr = isHR();
   if (k === 'cat') return `<h2>${hr ? 'Who is joining?' : 'Welcome! Let\'s set up your staff file'}</h2><p class="muted small">${hr ? 'The category decides which forms are required.' : 'This form replaces the paper application form, staff record card, employment verification consent and GIS form. It takes about 15 minutes. Your answers are saved each time you press Next, so you can stop and come back.'}</p>
    <div class="opt" style="margin:14px 0">${Object.entries(CATS).map(([c, v]) => `<label class="${r.category === c ? 'on' : ''}"><input type="radio" name="cat" value="${c}" ${r.category === c ? 'checked' : ''}><b>${v.t}</b><div class="small muted">${v.d}</div><div class="small" style="margin-top:6px">${formsFor(c).length} forms + documents</div></label>`).join('')}</div>
-   <div class="grid g3">${fld('Date of joining *', 'doj', 'date')}${sel('Section *', 'section', SECTIONS)}${fld('Designation', 'designation')}</div>
+   <div class="grid g3">${fld('Date of joining *', 'doj', 'date')}${ORG.length ? `<label class="f">Partner group › sub-section *<select id="orgsel"><option value="">Select…</option>${orgOptions(r.partner_id, r.subsection_id)}</select></label>` : fld('Section *', 'section')}${fld('Designation', 'designation')}</div>
    ${hr ? `<div style="margin-top:14px;max-width:420px">${sel('Reporting manager (approves leave & claims)', 'manager_id', W.users.filter(u => ['manager', 'hr', 'admin'].includes(u.role) && u.active).map(u => [u.id, u.name + ' · ' + ROLES[u.role]]))}</div>` : ''}`;
   if (k === 'info') return `<h2>Personal & contact details</h2><div class="sec">As on your CNIC</div><div class="grid g3">
    ${fld('Full name *', 'personal.name')}${fld("Father's / husband's name *", 'personal.father')}${fld('Date of birth *', 'personal.dob', 'date')}
@@ -433,7 +640,7 @@ function submitCheck() {
 }
 function validate(k) {
   const r = W.r, p = r.personal || {}, e = [];
-  if (k === 'cat') { if (!r.doj) e.push('Date of joining is required.'); if (!r.section) e.push('Select a section.'); }
+  if (k === 'cat') { if (!r.doj) e.push('Date of joining is required.'); if (!r.section) e.push('Select the partner group and sub-section.'); }
   if (k === 'info') {
     [['name', 'Full name'], ['father', "Father's name"], ['dob', 'Date of birth'], ['mobile', 'Mobile'], ['address', 'Address']].forEach(([f, t]) => { if (!p[f]) e.push(t + ' is required.'); });
     if (!/^\d{5}-\d{7}-\d$/.test(p.cnic || '')) e.push('CNIC must be in the format 12345-1234567-1.');
@@ -480,6 +687,7 @@ function bindWiz() {
     set(r, i.dataset.f, v); const m = $('#itmsg'); if (m) m.textContent = itText(r);
   }));
   $$('[data-c]').forEach(i => i.onchange = () => { set(r, i.dataset.c, i.checked ? 1 : 0); if (i.dataset.c.endsWith('.shared') && i.checked) set(r, i.dataset.c.replace('shared', 'date'), today()); if (i.dataset.c.endsWith('.shared') || i.dataset.c.startsWith('decl.')) vWiz(); });
+  if ($('#orgsel')) $('#orgsel').onchange = e => { const [pid, sid] = e.target.value.split(':').map(Number); r.partner_id = pid || null; r.subsection_id = sid || null; r.section = orgLabel(pid, sid); };
   $$('[data-add]').forEach(b => b.onclick = () => { r[b.dataset.add].push({}); vWiz(); });
   $$('[data-del]').forEach(b => b.onclick = () => { const [k2, i] = b.dataset.del.split('.'); r[k2].splice(+i, 1); vWiz(); });
   if ($('#prev')) $('#prev').onclick = e => { e.preventDefault(); modal(`<div style="max-height:75vh;overflow:auto">${cardHtml(r)}</div><div class="actions"><span></span><button class="btn" data-close>Close</button></div>`); };
@@ -898,9 +1106,56 @@ async function vSettings() {
     const a = await api('GET', '/api/audit');
     body = `<div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>${a.map(x => `<tr><td class="nowrap small">${fmtT(x.at)}</td><td>${esc(x.user_name)}</td><td>${esc(x.entity)}${x.entity_id ? ' #' + x.entity_id : ''} — ${esc(x.action)}</td><td class="small muted">${esc(x.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  const tabs = [['firm', 'Firm & onboarding'], ['users', 'Users & roles']]; if (ME.role === 'admin') tabs.push(['audit', 'Audit log']);
+  let extra = () => {};
+  if (setTab === 'org') {
+    await loadOrg();
+    body = `<div class="head" style="margin-bottom:10px"><p class="muted" style="margin:0">Each partner group has its own sub-sections. New partner groups start with External Audit, Internal Audit and Advisory.</p><button class="btn" id="np">+ Partner group</button></div>
+    <div class="grid g3">${ORG.map(p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h3>${esc(p.name)}</h3><p class="small muted" style="margin:4px 0 0">${esc(p.head_name || '')}${p.active ? '' : ' · inactive'}</p></div><button class="btn sm ghost" data-pe="${p.id}">Edit</button></div>
+    ${p.subs.map(x => `<div class="row" style="padding:8px 0"><span class="${x.active ? '' : 'muted'}">${esc(x.name)}${x.active ? '' : ' (not in use)'}</span><button class="btn sm ghost" data-xe="${x.id}" data-xp="${p.id}">Edit</button></div>`).join('')}
+    <button class="btn sm ghost" style="margin-top:8px" data-xa="${p.id}">+ Sub-section</button></div>`).join('') || '<div class="card muted">No partner groups yet.</div>'}</div>`;
+    extra = () => {
+      const pForm = p => modal(`<h2>${p ? 'Edit' : 'New'} partner group</h2><form id="pf" class="grid"><label class="f">Name (shown everywhere)<input name="name" required value="${esc(p?.name || '')}" placeholder="e.g. the partner's name"></label><label class="f">Partner / head<input name="head_name" value="${esc(p?.head_name || '')}"></label><label class="f">Order<input type="number" name="sort_order" value="${p?.sort_order || (ORG.length + 1) * 10}"></label>${p ? `<label class="chk"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>Active</label>` : ''}<p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => m.querySelector('#pf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = p?.id; if (p) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/partners', d); close(); vSettings(); } catch (er) { m.querySelector('#pe').textContent = er.message; } });
+      const xForm = (pid, x) => modal(`<h2>${x ? 'Edit' : 'New'} sub-section</h2><form id="xf" class="grid"><label class="f">Name<input name="name" required value="${esc(x?.name || '')}" placeholder="e.g. Tax, Corporate & Secretarial"></label>${x ? `<label class="chk"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="xe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => m.querySelector('#xf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = x?.id; d.partner_id = pid; if (x) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/subsections', d); close(); vSettings(); } catch (er) { m.querySelector('#xe').textContent = er.message; } });
+      $('#np').onclick = () => pForm(null);
+      $$('[data-pe]').forEach(b => b.onclick = () => pForm(ORG.find(p => p.id === +b.dataset.pe)));
+      $$('[data-xa]').forEach(b => b.onclick = () => xForm(+b.dataset.xa, null));
+      $$('[data-xe]').forEach(b => b.onclick = () => xForm(+b.dataset.xp, ORG.find(p => p.id === +b.dataset.xp).subs.find(x => x.id === +b.dataset.xe)));
+    };
+  }
+  if (setTab === 'att') {
+    const [A, locs] = await Promise.all([api('GET', '/api/attendance/settings'), api('GET', '/api/locations')]);
+    const offices = locs.filter(l => l.kind === 'office');
+    body = `<form id="atf" class="card grid" style="max-width:720px"><h2>Attendance rules</h2><div class="grid g2">
+      <label class="f">Office starts at<input type="time" name="start_time" value="${esc(A.start_time)}" required></label><label class="f">Grace before "late" (minutes)<input type="number" name="grace_min" min="0" value="${A.grace_min}"></label>
+      <label class="f">Default radius for new places (metres)<input type="number" name="default_radius" min="50" max="20000" value="${A.default_radius}"></label><label class="f">Refuse a mark if GPS accuracy is worse than (metres)<input type="number" name="max_accuracy" min="20" max="5000" value="${A.max_accuracy}"></label></div>
+      <p class="small muted">Staff can mark attendance within each place's radius of the firm office or of a client site they are deployed to that day. Times use Pakistan time.</p><div class="actions"><span></span><button class="btn">Save rules</button></div></form>
+      <div class="card" style="max-width:720px"><div class="head" style="margin:0 0 8px"><h2>Firm office locations</h2><button class="btn sm ghost" id="no">+ Office</button></div>
+      ${offices.map(o => `<div class="row"><div><b>${esc(o.name)}</b>${o.active ? '' : ' <span class="pill grey">not in use</span>'}<div class="files">${esc(o.address)} · ${o.lat.toFixed(6)}, ${o.lng.toFixed(6)} · ${km(o.radius_m)} radius · <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener">check on map</a></div></div><button class="btn sm ghost" data-oe="${o.id}">Edit</button></div>`).join('')}
+      <p class="small muted">The head office point was set from Beaumont Road's coordinates. For the most exact point, open Edit while standing in the office and press "Use my current location".</p></div>`;
+    extra = () => {
+      $('#atf').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/attendance/settings', Object.fromEntries(new FormData(e.target))); toast('Attendance rules saved'); S = await api('GET', '/api/settings'); });
+      $('#no').onclick = () => siteForm({ kind: 'office', radius_m: A.default_radius }, null, vSettings);
+      $$('[data-oe]').forEach(b => b.onclick = () => siteForm(offices.find(o => o.id === +b.dataset.oe), null, vSettings));
+    };
+  }
+  if (setTab === 'demo') {
+    const st = await api('GET', '/api/demo/status');
+    body = `<div class="card" style="max-width:760px"><h2>Demo data</h2><p>Loads a realistic firm to try everything: 3 partner groups (each with External Audit, Internal Audit and Advisory), 18 staff with logins, 6 client sites in Karachi with teams deployed, GPS attendance since the start of last month, leave, claims, salaries and last month's payroll (approved and paid). All people and clients are fictional.</p>
+    <p class="note">All demo logins use the password <b>${esc(st.password)}</b> and end in <b>@${esc(st.domain)}</b>. Removing demo data deletes exactly these records and leaves your own data alone. If your payroll settings were empty, demo split and PF percentages are filled in; change them in Payroll → Pay items & settings.</p>
+    <div class="actions"><span>${st.loaded ? pill('Approved').replace('Approved', 'Demo data is loaded') : ''}</span>${st.loaded ? '<button class="btn danger" id="dr">Remove demo data</button>' : '<button class="btn" id="dl">Load demo data</button>'}</div><div id="dout"></div></div>`;
+    extra = () => {
+      if ($('#dl')) $('#dl').onclick = guard(async () => { $('#dl').disabled = true; $('#dl').textContent = 'Loading…'; const j = await api('POST', '/api/demo/load'); await loadOrg(); toast('Demo data loaded');
+        $('#dout').innerHTML = `<div class="sec">Try these logins (password ${esc(j.password)})</div><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Portal</th></tr></thead><tbody>${j.logins.map(l => `<tr><td>${esc(l.name)}</td><td class="small">${esc(l.email)}</td><td>${ROLES[l.role]}</td><td class="small">${l.role === 'hr' ? location.origin + '/admin' : location.origin + '/'}</td></tr>`).join('')}</tbody></table>`;
+        $('#dl').textContent = 'Loaded'; });
+      if ($('#dr')) $('#dr').onclick = () => ask('Remove all demo data (staff, logins, clients, attendance, payroll)? Your own records stay.', async () => { await api('POST', '/api/demo/remove'); await loadOrg(); toast('Demo data removed'); vSettings(); }, 'Remove');
+    };
+  }
+  const tabs = [['firm', 'Firm & onboarding'], ['org', 'Partners & sub-sections'], ['att', 'Attendance & offices'], ['users', 'Users & roles']]; if (ME.role === 'admin') tabs.push(['audit', 'Audit log'], ['demo', 'Demo data']);
   shell(`<div class="head"><h1>Settings</h1></div><div class="tabs" style="margin-bottom:14px;max-width:640px">${tabs.map(([k, t]) => `<button class="${setTab === k ? 'on' : ''}" data-st="${k}">${t}</button>`).join('')}</div>${body}`, 'settings');
   $$('[data-st]').forEach(b => b.onclick = () => { setTab = b.dataset.st; vSettings(); });
+  extra();
   if ($('#sf')) $('#sf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
     S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value) }); toast('Settings saved'); vSettings(); });
   $$('[data-u]').forEach(tr => {
@@ -910,6 +1165,22 @@ async function vSettings() {
     tr.querySelector('[data-reset]').onclick = () => ask('Reset this user\'s password? A temporary password will be shown.', async () => { const j = await api('POST', `/api/users/${id}/reset`); modal(`<h2>Temporary password</h2><div class="note"><span class="code">${esc(j.temp)}</span></div><p class="small muted">Share it privately. They must change it on next sign-in.</p><div class="actions"><span></span><button class="btn" data-close>Done</button></div>`); }, 'Reset');
   });
 }
+
+/* ================= installable app ================= */
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function installable() { return !standalone(); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $$('.inst-btn').forEach(b => b.hidden = false); });
+window.addEventListener('appinstalled', () => { installEvt = null; $$('.inst-btn').forEach(b => b.hidden = true); toast('App installed'); });
+async function installApp() {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  modal(`<h2>Install the ${PORTAL === 'admin' ? 'HR Admin' : 'HRM'} app</h2>${ios
+    ? '<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'
+    : '<ol><li>Open this page in <b>Chrome</b> (Android) or Chrome / Edge (computer).</li><li>Open the browser menu <b>⋮</b>.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>'}
+    <p class="small muted">The app opens full screen from your home screen. Allow <b>location</b> when asked, so you can mark attendance.</p><div class="actions"><span></span><button class="btn" data-close>OK</button></div>`);
+}
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 boot();
 }

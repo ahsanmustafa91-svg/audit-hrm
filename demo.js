@@ -1,0 +1,235 @@
+/* Demo data: three partner groups (each with External Audit, Internal Audit and Advisory), 18 staff with logins,
+six client sites in Karachi with teams deployed, GPS attendance since the start of last month, leave, claims,
+salaries and last month's payroll (approved and paid). Every demo row is marked so it can all be removed again.
+All people and clients are fictional. */
+const DEMO_PASSWORD = 'Demo@12345';
+const DOMAIN = 'demo.firm.pk';
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mPMb/hfDwAEygI2gvaqHQAAAABJRU5ErkJggg==', 'base64');
+const PDF = Buffer.from('%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj 4 0 obj<</Length 44>>stream\nBT /F1 14 Tf 20 50 Td (Demo document) Tj ET\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+
+const PARTNERS = [
+  { name: 'Kamran Haider', head: 'Kamran Haider, FCA — Audit Partner' },
+  { name: 'Nadia Farooq', head: 'Nadia Farooq, FCA — Audit Partner' },
+  { name: 'Saad Mirza', head: 'Saad Mirza, ACA — Advisory Partner' },
+];
+// [name, father, gender, sub, designation, role, category, gross, doj]
+const PEOPLE = [
+  [['Usman Tariq', 'Tariq Mehmood', 'Male', 'External Audit', 'Audit Manager', 'manager', 'employee', 350000, '2022-03-01'],
+   ['Hira Aslam', 'Aslam Pervez', 'Female', 'External Audit', 'Audit Senior', 'employee', 'employee', 220000, '2023-08-01'],
+   ['Bilal Khan', 'Javed Khan', 'Male', 'External Audit', 'Audit Associate', 'employee', 'employee', 140000, '2024-09-02'],
+   ['Zainab Ali', 'Ali Raza', 'Female', 'External Audit', 'Trainee (CA articles)', 'employee', 'trainee', 45000, '2025-02-03'],
+   ['Ahmed Raza', 'Raza Hussain', 'Male', 'Internal Audit', 'Internal Audit Senior', 'employee', 'employee', 210000, '2023-11-01'],
+   ['Mariam Siddiqui', 'Anwar Siddiqui', 'Female', 'Advisory', 'Advisory Associate', 'employee', 'employee', 150000, '2024-06-03']],
+  [['Fahad Iqbal', 'Iqbal Ahmed', 'Male', 'External Audit', 'Audit Manager', 'manager', 'employee', 360000, '2021-07-01'],
+   ['Ayesha Noor', 'Noor Muhammad', 'Female', 'External Audit', 'Audit Senior', 'employee', 'employee', 230000, '2023-01-02'],
+   ['Omer Shaikh', 'Shakeel Shaikh', 'Male', 'External Audit', 'Audit Associate', 'employee', 'employee', 135000, '2025-01-06'],
+   ['Hamza Javed', 'Javed Akhtar', 'Male', 'External Audit', 'Trainee (ACCA)', 'employee', 'trainee', 40000, '2025-08-04'],
+   ['Sara Hashmi', 'Kashif Hashmi', 'Female', 'Internal Audit', 'Internal Audit Associate', 'employee', 'employee', 145000, '2024-04-01'],
+   ['Danish Malik', 'Sohail Malik', 'Male', 'Advisory', 'Advisory Senior', 'employee', 'employee', 240000, '2022-10-03']],
+  [['Rabia Anwar', 'Anwar Ul Haq', 'Female', 'Advisory', 'Advisory Manager', 'manager', 'employee', 380000, '2021-01-04'],
+   ['Ali Hassan', 'Hassan Askari', 'Male', 'External Audit', 'Audit Senior', 'employee', 'employee', 215000, '2023-05-02'],
+   ['Kiran Baig', 'Mirza Baig', 'Female', 'External Audit', 'Audit Associate', 'employee', 'employee', 130000, '2024-11-04'],
+   ['Talha Yousuf', 'Muhammad Yousuf', 'Male', 'Internal Audit', 'Trainee (CA articles)', 'employee', 'trainee', 42000, '2025-03-03'],
+   ['Fatima Zahid', 'Zahid Hussain', 'Female', 'Internal Audit', 'Internal Audit Senior', 'employee', 'employee', 205000, '2023-09-04'],
+   ['Saad Qureshi', 'Naveed Qureshi', 'Male', 'Advisory', 'Advisory Associate', 'employee', 'employee', 155000, '2024-02-05']],
+];
+// [name, industry, partner index, site name, address, lat, lng, team: [partnerIdx, personIdx][]]
+const CLIENTS = [
+  ['Indus Weaving Mills Ltd (demo)', 'Textiles', 0, 'Factory & head office', 'Korangi Industrial Area, Karachi', 24.825718, 67.112484, [[0, 1], [0, 2], [0, 3]], 'Statutory audit FY2026'],
+  ['Seaport Foods (Pvt) Ltd (demo)', 'Food processing', 0, 'Plant', 'S.I.T.E. Area, Karachi', 24.910712, 67.012035, [[0, 4]], 'Internal audit — inventory cycle'],
+  ['Meridian Commercial Bank Ltd (demo)', 'Banking', 1, 'Head office', 'I.I. Chundrigar Road, Karachi', 24.849761, 67.007629, [[1, 1], [1, 2], [1, 3]], 'Year-end audit 2026'],
+  ['Harbourline Logistics (Pvt) Ltd (demo)', 'Logistics', 1, 'Office', 'Service Lane, Karachi', 24.82693, 67.026306, [[1, 4]], 'Internal audit — procurement'],
+  ['Healthline Pharma Ltd (demo)', 'Pharmaceuticals', 2, 'Head office', 'Sir Syed Road, Karachi', 24.87806, 67.057419, [[2, 1], [2, 2], [2, 3]], 'Statutory audit FY2026'],
+  ['Urban Retail Stores Ltd (demo)', 'Retail', 2, 'Corporate office', 'Tariq Road, Karachi', 24.872701, 67.060559, [[2, 4], [2, 5], [1, 5]], 'Advisory — ERP & controls review'],
+];
+const EDU = [['BBA (Hons)', 'IBA Karachi'], ['BCom', 'University of Karachi'], ['BSc Accounting & Finance', 'LUMS'], ['MBA (Finance)', 'IoBM Karachi'], ['BS Accounting', 'SZABIST Karachi']];
+
+function rng(seed) { let s = seed; return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; }
+
+module.exports = function register(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance }) {
+  const admin = auth('admin');
+  const isLoaded = async () => !!(await q("SELECT 1 FROM staff WHERE data->>'demo'='true' LIMIT 1")).rows[0];
+  app.get('/api/demo/status', admin, wrap(async (req, res) => res.json({ loaded: await isLoaded(), password: DEMO_PASSWORD, domain: DOMAIN })));
+
+  app.post('/api/demo/remove', admin, wrap(async (req, res) => {
+    await q("DELETE FROM pay_runs WHERE notes='Demo data'");
+    await q("DELETE FROM users WHERE email LIKE $1", ['%@' + DOMAIN]);
+    await q("DELETE FROM staff WHERE data->>'demo'='true'");
+    await q('DELETE FROM clients WHERE demo');
+    await q('DELETE FROM partners WHERE demo');
+    await log(req.user, 'demo', null, 'demo data removed');
+    res.json({ ok: 1 });
+  }));
+
+  app.post('/api/demo/load', admin, wrap(async (req, res) => {
+    if (await isLoaded()) return bad(res, 'Demo data is already loaded. Remove it first to load it again.');
+    const R = rng(20261206), pick = a => a[Math.floor(R() * a.length)];
+    const A = { start_time: '09:00', grace_min: 15, ...(await settings()).attendance };
+    const S = await settings();
+    const tz = 'Asia/Karachi', now = attendance.localNow(tz);
+    const ymd = d => d.toISOString().slice(0, 10);
+    const today = now.date, t0 = new Date(today + 'T00:00:00Z');
+    const prevFirst = ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - 1, 1)));
+    const prevLast = ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 0)));
+    const nextLast = ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 2, 0)));
+    const hol = new Set((await q("SELECT to_char(date,'YYYY-MM-DD') d FROM holidays")).rows.map(r => r.d));
+    const isWork = d => !(S.weekend || [0, 6]).includes(new Date(d + 'T00:00:00Z').getUTCDay()) && !hol.has(d);
+    const days = []; for (let d = new Date(prevFirst + 'T00:00:00Z'); ymd(d) <= today; d.setUTCDate(d.getUTCDate() + 1)) if (isWork(ymd(d))) days.push(ymd(d));
+    const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
+
+    // payroll settings: only fill the split / PF if the firm has not set them yet
+    const items = Object.fromEntries((await q('SELECT id, name FROM pay_items')).rows.map(r => [r.name, r.id]));
+    const P = { ...payroll.DEFAULT_PAYROLL, ...(S.payroll || {}) };
+    if (!P.basic_pct && !P.house_rent_pct) {
+      Object.assign(P, { basic_item: items['Basic salary'], basic_pct: 60, house_rent_item: items['House rent allowance'], house_rent_pct: 30, utilities_item: items['Utilities allowance'], utilities_pct: 10,
+        pf_employee_pct: P.pf_employee_pct ?? 10, pf_employer_pct: P.pf_employer_pct ?? 10, pf_base: 'basic', pf_source: P.pf_source || 'Demo values — replace with your trust deed' });
+      await q("INSERT INTO settings(key,value) VALUES('payroll',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify(P)]);
+    }
+    const split = g => [[P.basic_item, P.basic_pct], [P.house_rent_item, P.house_rent_pct], [P.utilities_item, P.utilities_pct]].filter(([i, p]) => i && p).map(([i, p]) => [i, Math.round(g * p) / 100]);
+
+    // organisation
+    const partners = [];
+    for (const [i, p] of PARTNERS.entries()) {
+      const name = (await q('SELECT 1 FROM partners WHERE name=$1', [p.name])).rows[0] ? p.name + ' (demo)' : p.name;
+      const id = (await q('INSERT INTO partners(name, head_name, sort_order, demo) VALUES($1,$2,$3,true) RETURNING id', [name, p.head, (i + 1) * 10])).rows[0].id;
+      const subs = {};
+      for (const s of attendance.DEFAULT_SUBS) subs[s] = (await q('INSERT INTO subsections(partner_id, name) VALUES($1,$2) RETURNING id', [id, s])).rows[0].id;
+      partners.push({ id, name, subs });
+    }
+    // HR officer
+    await q("INSERT INTO users(email, pass_hash, role, name) VALUES($1,$2,'hr','Sana Khalid (HR Officer)') ON CONFLICT(email) DO NOTHING", ['hr@' + DOMAIN, hash]);
+
+    // staff
+    const people = []; const codeSeq = {};
+    for (const [pi, list] of PEOPLE.entries()) {
+      let managerUser = null;
+      for (const [k, [name, father, gender, sub, desig, role, cat, gross, doj]] of list.entries()) {
+        const prefix = `${S.prefix || 'GT'}-${doj.slice(2, 4)}${doj.slice(5, 7)}-`;
+        if (codeSeq[prefix] === undefined) codeSeq[prefix] = (await q('SELECT coalesce(max(substring(code from $2)::int),0) m FROM staff WHERE code LIKE $1', [prefix + '%', prefix.length + 1])).rows[0].m;
+        const code = prefix + String(++codeSeq[prefix]).padStart(3, '0');
+        const first = name.split(' ')[0].toLowerCase(), last = name.split(' ').at(-1).toLowerCase();
+        const email = `${first}.${last}@${DOMAIN}`;
+        const cnic = `42${String(101 + pi * 10 + k).padStart(3, '0')}-${String(Math.floor(R() * 9e6) + 1e6)}-${1 + Math.floor(R() * 8)}`;
+        const [deg, inst] = pick(EDU);
+        const data = {
+          demo: true, doj, partner_id: partners[pi].id, subsection_id: partners[pi].subs[sub], section: `${partners[pi].name} › ${sub}`, designation: desig,
+          manager_id: managerUser, personal: { name, father, gender, dob: `${1980 + Math.floor(R() * 22)}-0${1 + Math.floor(R() * 9)}-1${Math.floor(R() * 9)}`, cnic, mobile: `03${Math.floor(R() * 5)}${Math.floor(R() * 10)}-${Math.floor(1e6 + R() * 8.99e6)}`, email: `${first}.${last}@example.com`, nationality: 'Pakistani', marital: pick(['Single', 'Married']), address: pick(['Gulshan-e-Iqbal', 'PECHS', 'DHA Phase 5', 'North Nazimabad', 'Clifton Block 2', 'Bahadurabad']) + ', Karachi' },
+          nok: { name: father, relation: 'Father', mobile: `0300-${Math.floor(1e6 + R() * 8.99e6)}` },
+          education: [{ degree: deg, institute: inst, year: String(+doj.slice(0, 4) - 1 - Math.floor(R() * 4)), grade: (2.8 + R() * 1.1).toFixed(2) + ' CGPA' }],
+          quals: cat === 'trainee' ? [{ body: desig.includes('ACCA') ? 'ACCA' : 'ICAP (CA)', status: 'Student — papers in progress', regno: String(Math.floor(1e6 + R() * 8e6)) }] : role === 'manager' || desig.includes('Senior') ? [{ body: pick(['ICAP (CA)', 'ACCA', 'CIA (IIA)']), status: 'Member / qualified', regno: String(Math.floor(1e4 + R() * 8e4)) }] : [],
+          employment: [], references: [{ name: 'Mr. Rehan Ahmed', designation: 'Former supervisor', phone: '0321-0000000' }, {}],
+          bank: { name: pick(['HBL', 'Meezan Bank', 'MCB Bank', 'UBL', 'Bank Alfalah']), title: name, iban: `PK${10 + Math.floor(R() * 89)}DEMO${String(Math.floor(R() * 1e16)).padStart(16, '0')}` },
+          gis: { name: father, relation: 'Father' }, decl: { truth: 1, evc: 1, sign: name, date: doj },
+          contract: { status: cat === 'trainee' ? 'Trainee (articles)' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
+          forms: { app: { r: 1 }, src: { r: 1 }, evc: { r: 1 }, gis: { r: 1 } },
+          policies: { manual: { shared: 1, ack: 1, date: doj }, coc: { shared: 1, ack: 1, date: doj }, ind: { shared: 1, ack: 1, date: doj }, aup: { shared: 1, ack: 1, date: doj }, hr: { shared: 1, ack: 1, date: doj }, har: { shared: 1, ack: 1, date: doj } },
+          it: cat === 'employee' ? { email: `${first}.${last}@firm.com.pk`, status: 'Created' } : {},
+          pay: { method: 'bank', in_pf: cat === 'employee' && gross >= 200000, in_eobi: true, in_sessi: false },
+        };
+        const sid = (await q("INSERT INTO staff(code, status, category, data) VALUES($1,'Completed',$2,$3) RETURNING id", [code, cat, JSON.stringify(data)])).rows[0].id;
+        const uid = (await q('INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [email, hash, role, name, sid])).rows[0].id;
+        if (role === 'manager') managerUser = uid;
+        for (const [kind, f, mime] of [['photo', PNG, 'image/png'], ['photo', PNG, 'image/png'], ['cnic_front', PNG, 'image/png'], ['cnic_back', PNG, 'image/png'], ['academic', PDF, 'application/pdf'], ['professional', PDF, 'application/pdf']])
+          await q('INSERT INTO files(staff_id, kind, name, mime, size, bytes) VALUES($1,$2,$3,$4,$5,$6)', [sid, kind, `${kind}-demo.${mime === 'image/png' ? 'png' : 'pdf'}`, mime, f.length, f]);
+        const rv = (await q("INSERT INTO salary_revisions(staff_id, effective_from, reason) VALUES($1,$2,'On joining (demo)') RETURNING id", [sid, doj.slice(0, 7) + '-01'])).rows[0].id;
+        for (const [item, amt] of split(gross)) await q('INSERT INTO salary_lines(revision_id, pay_item_id, amount) VALUES($1,$2,$3)', [rv, item, amt]);
+        people.push({ sid, uid, pi, k, name, role, cat, gross, doj });
+      }
+      // managers report to nobody; everyone else in the group already points at their manager (set above in order)
+    }
+    const P_ = (pi, k) => people.find(p => p.pi === pi && p.k === k);
+
+    // joiners: one invited (draft), one submitted
+    const j1 = (await q("INSERT INTO staff(status, category, data) VALUES('Draft','employee',$1) RETURNING id", [JSON.stringify({ demo: true, doj: today, partner_id: partners[1].id, subsection_id: partners[1].subs['External Audit'], section: `${partners[1].name} › External Audit`, designation: 'Audit Associate', personal: { name: 'Noman Akhtar', email: 'noman.akhtar@example.com', nationality: 'Pakistani' }, contract: { status: 'Probation', start: today } })])).rows[0].id;
+    await q("INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,'joiner','Noman Akhtar',$3)", ['noman.akhtar@' + DOMAIN, hash, j1]);
+    await q("INSERT INTO staff(status, category, data) VALUES('Submitted','trainee',$1)", [JSON.stringify({ demo: true, doj: today, partner_id: partners[0].id, subsection_id: partners[0].subs['External Audit'], section: `${partners[0].name} › External Audit`, designation: 'Trainee (CA articles)', personal: { name: 'Areeba Shah', father: 'Imtiaz Shah', dob: '2003-05-14', cnic: '41304-5566778-2', mobile: '0312-4455667', address: 'Latifabad, Hyderabad', nationality: 'Pakistani' }, nok: { name: 'Imtiaz Shah', relation: 'Father', mobile: '0300-3344556' }, education: [{ degree: 'Intermediate (Commerce)', institute: 'Govt. College of Commerce, Hyderabad', year: '2022' }], bank: { name: 'HBL', title: 'Areeba Shah', iban: 'PK36HABB0000001234567890' }, gis: { name: 'Imtiaz Shah', relation: 'Father' }, decl: { truth: 1, evc: 1, sign: 'Areeba Shah', date: today }, contract: { status: 'Trainee (articles)' } })]);
+
+    // clients, sites, deployments
+    const sites = [];
+    for (const [name, industry, pi, site, address, lat, lng, team, engagement] of CLIENTS) {
+      const cid = (await q('INSERT INTO clients(name, industry, partner_id, contact_name, contact_phone, demo) VALUES($1,$2,$3,$4,$5,true) RETURNING id', [name, industry, partners[pi].id, 'Finance Manager', '021-3' + Math.floor(1e6 + R() * 8e6)])).rows[0].id;
+      const lid = (await q("INSERT INTO locations(kind, client_id, name, address, lat, lng, radius_m) VALUES('client',$1,$2,$3,$4,$5,1000) RETURNING id", [cid, site, address, lat, lng])).rows[0].id;
+      const from = ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - 1, 6)));
+      for (const [tp, tk] of team) await q('INSERT INTO deployments(staff_id, client_id, location_id, engagement, role, from_date, to_date) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [P_(tp, tk).sid, cid, lid, engagement, tk === 1 ? 'Team lead' : 'Team member', from, nextLast]);
+      sites.push({ cid, lid, lat, lng, team: team.map(([a, b]) => P_(a, b).sid), from });
+    }
+    const office = (await q("SELECT id, lat, lng FROM locations WHERE kind='office' AND active ORDER BY id LIMIT 1")).rows[0];
+
+    // leave (approved, one pending, one unpaid) — kept off attendance days
+    const lt = Object.fromEntries((await q('SELECT id, name FROM leave_types')).rows.map(r => [r.name, r.id]));
+    const leaveDays = {};
+    const addLeave = async (p, type, a, b, status) => {
+      const n = days.filter(d => d >= a && d <= b).length || 1;
+      await q('INSERT INTO leave_requests(staff_id, type_id, from_date, to_date, days, reason, status, decided_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [p.sid, lt[type], a, b, n, 'Demo leave', status, status === 'Approved' ? new Date() : null]);
+      if (status === 'Approved') for (const d of days) if (d >= a && d <= b) (leaveDays[p.sid] = leaveDays[p.sid] || new Set()).add(d);
+    };
+    if (days.length > 12) {
+      await addLeave(P_(0, 2), 'Casual leave', days[4], days[4], 'Approved');
+      await addLeave(P_(1, 4), 'Annual leave', days[8], days[10], 'Approved');
+      await addLeave(P_(2, 5), 'Sick leave', days[12], days[12], 'Approved');
+      await addLeave(P_(0, 5), 'Unpaid leave', days[6], days[7], 'Approved');
+      await addLeave(P_(1, 2), 'Casual leave', days.at(-2), days.at(-2), 'Approved');
+    }
+    const fut = ymd(new Date(t0.getTime() + 10 * 864e5));
+    await addLeave(P_(2, 2), 'Annual leave', fut, ymd(new Date(t0.getTime() + 12 * 864e5)), 'Pending');
+    await addLeave(P_(0, 3), 'Exam / study leave', ymd(new Date(t0.getTime() + 14 * 864e5)), ymd(new Date(t0.getTime() + 18 * 864e5)), 'Pending');
+
+    // attendance
+    const absences = {};
+    const jitter = (lat, lng, m) => [lat + (R() - 0.5) * 2 * m / 111000, lng + (R() - 0.5) * 2 * m / (111000 * Math.cos(lat * Math.PI / 180))];
+    for (const p of people) {
+      for (const d of days) {
+        if (d < p.doj || leaveDays[p.sid]?.has(d)) continue;
+        const isToday = d === today;
+        if (!isToday && R() < 0.05) { if (d <= prevLast) absences[p.sid] = (absences[p.sid] || 0) + 1; continue; }
+        if (isToday && R() < 0.3) continue;
+        const site = sites.find(s => s.team.includes(p.sid) && d >= s.from);
+        const place = site && R() < 0.85 ? { id: site.lid, lat: site.lat, lng: site.lng } : office;
+        const [la, ln] = jitter(place.lat, place.lng, 250);
+        const inMin = 8 * 60 + 35 + Math.floor(Math.min(R(), R(), R()) * 70), outMin = 17 * 60 + 15 + Math.floor(R() * 120);
+        const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const late = inMin > 9 * 60 + 15;
+        const dist = attendance.haversine(la, ln, place.lat, place.lng);
+        const doOut = !isToday;
+        await q(`INSERT INTO attendance(staff_id, date, in_at, in_lat, in_lng, in_acc, in_loc_id, in_dist, out_at, out_lat, out_lng, out_acc, out_loc_id, out_dist, late, source)
+          VALUES($1,$2,($3::timestamp AT TIME ZONE 'Asia/Karachi'),$4,$5,$6,$7,$8,($9::timestamp AT TIME ZONE 'Asia/Karachi'),$10,$11,$12,$13,$14,$15,'gps') ON CONFLICT DO NOTHING`,
+          [p.sid, d, `${d} ${hm(inMin)}:00`, la, ln, 8 + Math.round(R() * 30), place.id, dist, doOut ? `${d} ${hm(outMin)}:00` : null, doOut ? la : null, doOut ? ln : null, doOut ? 12 : null, doOut ? place.id : null, doOut ? dist : null, late]);
+      }
+    }
+    // one correction request waiting for approval
+    const forgot = days.filter(d => d < today).at(-3);
+    if (forgot) {
+      await q('DELETE FROM attendance WHERE staff_id=$1 AND date=$2', [P_(1, 3).sid, forgot]);
+      await q("INSERT INTO attendance_requests(staff_id, date, in_time, out_time, location_id, reason) VALUES($1,$2,'09:05','18:10',$3,'Phone battery died at the client site')", [P_(1, 3).sid, forgot, sites[2].lid]);
+    }
+
+    // reimbursement claims
+    const claim = async (p, cat, amt, date, client, desc, status) => q('INSERT INTO reimbursements(staff_id, category, amount, expense_date, client, description, status) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [p.sid, cat, amt, date, client, desc, status]);
+    const d0 = days[2] || today, d1 = days.at(-4) || today;
+    const paidClaims = [(await claim(P_(0, 1), 'Travel — local', 3800, d0, CLIENTS[0][0], 'Careem rides to Korangi site, week 1', 'Approved')).rows[0].id,
+      (await claim(P_(1, 1), 'Client visit / audit field work', 6500, d0, CLIENTS[2][0], 'Meals for audit team during stock count', 'Approved')).rows[0].id];
+    await claim(P_(0, 2), 'Travel — local', 2400, d1, CLIENTS[0][0], 'Fuel for site visits', 'Submitted');
+    await claim(P_(2, 1), 'Professional fees / CPD', 15000, d1, '', 'ICAP CPD seminar fee', 'Manager approved');
+    await claim(P_(1, 2), 'Meals & refreshments', 1800, d1, CLIENTS[2][0], 'Late sitting dinner', 'Approved');
+    await claim(P_(2, 4), 'Travel — out of station', 28500, d1, CLIENTS[5][0], 'Lahore store visits — airfare and hotel', 'Submitted');
+
+    // a salary advance being recovered
+    await q("INSERT INTO loans(staff_id, kind, amount, instalment, first_month, approved_by, reference, paid_on) VALUES($1,'advance',60000,20000,$2,'Kamran Haider','Demo advance',$3)", [P_(0, 2).sid, prevFirst, prevFirst]);
+    await q("INSERT INTO one_off_payments(staff_id, month, kind, amount, taxable, approved_by, notes) VALUES($1,$2,'performance',50000,true,'Nadia Farooq','Demo bonus')", [P_(1, 1).sid, prevFirst]);
+
+    // last month's payroll: absences from attendance, worked out, approved and paid
+    for (const [sid, n] of Object.entries(absences)) await q("INSERT INTO absences(staff_id, month, days, notes) VALUES($1,$2,$3,'From attendance (demo)') ON CONFLICT(staff_id, month) DO UPDATE SET days=$3", [sid, prevFirst, n]);
+    let run = (await q('SELECT * FROM pay_runs WHERE month=$1', [prevFirst])).rows[0];
+    if (!run) {
+      run = (await q("INSERT INTO pay_runs(month, pay_date, notes, prepared_by) VALUES($1,$2,'Demo data',$3) RETURNING *", [prevFirst, prevLast, req.user.id])).rows[0];
+      run.month = prevFirst;
+      await payroll.calculate(run, req.user);
+      await q("UPDATE pay_runs SET status='paid', submitted_at=now(), approved_by=$2, approved_at=now(), paid_at=$3, paid_reference='Demo bank transfer' WHERE id=$1", [run.id, req.user.id, prevLast]);
+      await q("UPDATE reimbursements SET status='Paid' WHERE run_id=$1", [run.id]);
+    }
+    await log(req.user, 'demo', null, 'demo data loaded', `${people.length} staff, ${CLIENTS.length} clients, ${days.length} working days of attendance`);
+    res.json({ staff: people.length, clients: CLIENTS.length, days: days.length, password: DEMO_PASSWORD,
+      logins: people.filter(p => p.k <= 1).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Noman Akhtar (new joiner)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
+  }));
+};

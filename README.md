@@ -10,6 +10,9 @@ A full-stack HRM for an audit firm: Node.js (Express) and PostgreSQL, with a pla
 
 HR staff who also have a staff record can switch to their own Employee Portal from the sidebar.
 
+## Phone app
+Both portals install as apps (PWA): open the site on a phone, then use **Install app** (Android/Chrome) or Safari → Share → **Add to Home Screen** (iPhone). The Employee app (`/`) gets a bottom tab bar with Home, Attendance, Leave, Claims, Payslips and Profile. The HR Admin app (`/admin`) installs separately. To publish in the Play Store / App Store later, the same site can be wrapped with Capacitor or a Trusted Web Activity.
+
 ## Modules
 | Module | What it does |
 |---|---|
@@ -19,6 +22,10 @@ HR staff who also have a staff record can switch to their own Employee Portal fr
 | **Leave** | Configurable leave types (default 14 annual, 10 casual, 8 sick, exam leave for trainees, maternity, unpaid). Working-day calculation that skips weekends and holidays, balances, and manager or HR approval. Unpaid leave flows into payroll. |
 | **Payroll** (same rules as pk-accounting) | Pay items you name yourself (Basic salary, House rent, Medical, Conveyance, Utilities), each taxable or tax-free up to a % of basic. Gross can be split automatically into Basic / House rent / Utilities %. Salary revisions by month. Day rate ÷30, ÷ days in month or ÷ working days, for part months, unpaid leave and absence. PF (employee % and company %, on basic or gross), EOBI (wage × %), social security (company %, capped). Income tax projected over the tax year with editable slabs, a previous employer's salary and tax, and advance tax certificates. Loans and salary advances with instalments, bonuses and one-off payments. Runs go Being prepared → Waiting for approval → Approved → Paid, with payslips, a register and a bank file. Approved reimbursement claims are added to net pay (not taxable). |
 | **Reimbursements** | Claims with receipt upload and client/engagement field. Flow: reporting manager → HR/Finance → paid in the next payroll run. |
+| **Organisation** | Partner groups, each with sub-sections (default External Audit, Internal Audit, Advisory; add more). Every staff file belongs to a partner › sub-section. |
+| **Clients & teams** | Clients with one or more sites (address, GPS point, radius, default 1 km). Teams are deployed to a client site for an engagement and date range. |
+| **Attendance** | Check-in/out from the phone's GPS, accepted only within the radius of the firm office or a client site the person is deployed to that day. It records position, accuracy, place and distance, and flags late arrivals by the office start time + grace. Forgot or no signal → correction request, approved by the manager or HR. HR gets a daily board with a map, a monthly summary (present, late, leave, absent) and a one-click copy of absent days into that month's payroll. |
+| **Demo data** | Settings → Demo data loads a fictional firm (3 partners, 18 staff with logins, 6 Karachi clients, attendance, leave, claims, payroll) and removes it again. Demo password `Demo@12345`. |
 | **Roles** | Admin, HR, Manager (approves for their team), Employee, New joiner. |
 
 ## Run locally

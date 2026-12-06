@@ -562,7 +562,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
   }));
 
   return {
-    SCHEMA, STARTER_PAY_ITEMS, DEFAULT_PAYROLL,
+    SCHEMA, STARTER_PAY_ITEMS, DEFAULT_PAYROLL, calculate,
     async init() {
       await q(SCHEMA);
       if (!(await q('SELECT 1 FROM pay_items LIMIT 1')).rows[0])

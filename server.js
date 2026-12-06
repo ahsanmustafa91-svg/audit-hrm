@@ -342,6 +342,8 @@ app.post('/api/leave/requests/:id/cancel', auth(), wrap(async (req, res) => {
 
 /* ---------------- payroll (pk-accounting rules, see payroll.js) ---------------- */
 const payroll = require('./payroll')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
+const attendance = require('./attendance')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
+require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 
 /* ---------------- reimbursements ---------------- */
@@ -406,7 +408,7 @@ app.get('/api/dashboard', auth(), wrap(async (req, res) => {
     out.onLeaveToday = (await q(`SELECT s.data->'personal'->>'name' name, lt.name type FROM leave_requests lr JOIN staff s ON s.id=lr.staff_id JOIN leave_types lt ON lt.id=lr.type_id
       WHERE lr.status='Approved' AND current_date BETWEEN from_date AND to_date`)).rows;
     out.lastRun = (await q("SELECT to_char(month,'YYYY-MM') AS month, status FROM pay_runs ORDER BY month DESC LIMIT 1")).rows[0] || null;
-    out.bySection = (await q("SELECT coalesce(data->>'section','Unassigned') section, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC")).rows;
+    out.bySection = (await q("SELECT coalesce(split_part(data->>'section',' › ',1),'Unassigned') section, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC")).rows;
   }
   if (u.role === 'manager') {
     const t = await teamIds(u);
@@ -435,5 +437,6 @@ init(bcrypt).then(async () => {
     console.log('Old payroll tables replaced by the new payroll module');
   }
   await payroll.init();
+  await attendance.init();
 }).then(() => app.listen(PORT, () => console.log('HRM listening on ' + PORT)))
   .catch(e => { console.error('Startup failed', e); process.exit(1); });
