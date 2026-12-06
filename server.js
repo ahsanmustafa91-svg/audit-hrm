@@ -211,7 +211,7 @@ app.delete('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => {
 app.post('/api/staff/:id/login', auth('hr'), wrap(async (req, res) => {
   const id = +req.params.id, email = String(req.body.email || '').trim().toLowerCase(), role = req.body.role || 'employee';
   if (!/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'Enter a valid email');
-  if (!['employee', 'manager', 'hr'].includes(role)) return bad(res, 'Unknown role');
+  if (!['joiner', 'employee', 'manager', 'hr'].includes(role)) return bad(res, 'Unknown role');
   const s = (await q('SELECT data FROM staff WHERE id=$1', [id])).rows[0];
   if (!s) return bad(res, 'Not found', 404);
   const temp = crypto.randomBytes(5).toString('base64url') + '9!';
@@ -395,7 +395,7 @@ async function computeRun(runId, month) {
   }
 }
 app.get('/api/salary', auth('hr'), wrap(async (req, res) => {
-  res.json((await q(`SELECT s.id staff_id, s.code, s.status, s.data->'personal'->>'name' name, s.data->>'designation' designation, sal.data
+  res.json((await q(`SELECT s.id staff_id, s.code, s.status, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->'bank' bank_info, sal.data
     FROM staff s LEFT JOIN salary sal ON sal.staff_id=s.id WHERE s.status<>'Draft' ORDER BY s.code NULLS LAST`)).rows);
 }));
 app.put('/api/salary/:staffId', auth('hr'), wrap(async (req, res) => {

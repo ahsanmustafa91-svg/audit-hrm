@@ -123,3 +123,9 @@ nav.rail .who a.sw{display:block;min-height:0;padding:4px 0;color:#fff;text-deco
 .p-emp main{margin:0 auto}
 .p-emp .login .side{background:linear-gradient(160deg,#4F2D7F,#7B5DA8)}
 @media(max-width:900px){.p-emp nav.rail .who span{display:none}.p-emp nav.rail .mark small{display:none}}
+
+/* repeatable form rows */
+.rep{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px;background:#FCFBFE}
+.rep>.btn{margin-top:10px}
+.rcard table th{font-weight:500;color:var(--mute);font-size:13px}
+.rcard h3{color:var(--p)}
