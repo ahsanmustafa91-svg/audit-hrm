@@ -2,6 +2,10 @@ const { Pool } = require('pg');
 
 // Optional: keep all HRM tables in their own schema (e.g. when sharing a database with another app)
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/.test(process.env.PGSCHEMA || '') ? process.env.PGSCHEMA : null;
+if (!process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
+  console.error('\n*** DATABASE_URL is not set. In Render: open this service > Environment > add DATABASE_URL = your database\'s Internal Database URL. ***\n');
+  process.exit(1);
+}
 const url = process.env.DATABASE_URL || 'postgres://localhost/hrm';
 const pool = new Pool({
   connectionString: url,
