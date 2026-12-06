@@ -125,7 +125,7 @@ function navItems() {
   if (r === 'manager') n[0][1].splice(1, 0, ['approvals', 'Approvals'], ['team', 'My team']);
   return n;
 }
-const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card'];
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst'];
 const EMP_ROUTES = ['card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
@@ -145,7 +145,7 @@ async function render() {
   if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
@@ -178,7 +178,7 @@ async function vDash() {
    ${open.length ? `<table class="stack"><thead><tr><th>Joiner</th><th>Joining</th><th>Progress</th><th>Next pending item</th></tr></thead><tbody>
    ${open.map(s => `<tr class="click" data-go="#staff-${s.id}"><td><b>${esc(s.personal?.name || 'Unnamed')}</b><br><span class="muted small">${esc(CATS[s.category]?.t)} · ${esc(s.status)}</span></td><td class="nowrap">${esc(s.doj || '')}</td><td><div class="bar"><i style="width:${pct(s)}%"></i></div><span class="small muted">${pct(s)}%</span></td><td class="small">${esc(pending(s)[0] || '—')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No open files.</p>'}</div>
   <div><div class="card"><h2>On leave today</h2>${d.onLeaveToday.length ? d.onLeaveToday.map(x => `<div class="row"><b>${esc(x.name)}</b><span class="muted small">${esc(x.type)}</span></div>`).join('') : '<p class="muted">Everyone is in today.</p>'}</div>
-  <div class="card"><h2>Payroll</h2><p>${d.lastRun ? `Last run: <b>${esc(d.lastRun.month)}</b> ${pill(d.lastRun.status)}` : 'No payroll run yet.'}</p><a class="btn ghost sm" href="#payroll">Open payroll</a></div>
+  <div class="card"><h2>Payroll</h2><p>${d.lastRun ? `Latest: <b>${esc(d.lastRun.month)}</b> ${runPill(d.lastRun.status)}` : 'No payroll yet.'}</p><a class="btn ghost sm" href="#payroll">Open payroll</a></div>
   <div class="card"><h2>Headcount by section</h2>${d.bySection.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 2fr 30px;gap:10px;align-items:center;padding:4px 0"><span class="small">${esc(x.section)}</span><div class="bar"><i style="width:${x.n / max * 100}%"></i></div><span class="small right">${x.n}</span></div>`).join('') || '<p class="muted">No staff yet.</p>'}</div></div></div>`, 'dash');
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   $('#invite').onclick = inviteJoiner;
@@ -625,88 +625,253 @@ async function vApprovals() {
     (m, close) => m.querySelector('#rj').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `${b.dataset.base}/${b.dataset.no}/decide`, { action: 'reject', comment: new FormData(e.target).get('comment') }); close(); vApprovals(); })));
 }
 
-/* ================= payroll ================= */
+/* ================= payroll (pk-accounting rules) ================= */
 let payTab = 'runs';
-const SAL = [['basic', 'Basic salary'], ['house_rent', 'House rent allowance'], ['utilities', 'Utilities allowance'], ['medical', 'Medical allowance'], ['conveyance', 'Conveyance / fuel'], ['other_allowance', 'Other allowance']];
+const RUN_ST = { draft: 'Being prepared', pending: 'Waiting for approval', approved: 'Approved', paid: 'Paid' };
+const runPill = s => `<span class="pill ${s === 'paid' || s === 'approved' ? 'ok' : 'warn'}">${RUN_ST[s] || esc(s)}</span>`;
+const DAY_RATES = { thirty: 'Gross ÷ 30', calendar: 'Gross ÷ days in the month', working: 'Gross ÷ working days in the month' };
+const METHODS = { bank: 'Bank transfer', cheque: 'Cheque', cash: 'Cash' };
+const BONUS_KINDS = { performance: 'Performance bonus', project: 'Project completion bonus', festival: 'Festival bonus', other: 'Other one-off payment' };
+const ADV_CATS = { vehicle: 'Motor vehicle purchase or registration', token: 'Motor vehicle token tax', electricity: 'Electricity bill', telephone: 'Telephone or mobile', internet: 'Internet', property: 'Property purchase or transfer', other: 'Other' };
+const r2 = x => Math.round((+x + Number.EPSILON) * 100) / 100;
+const mny = n => (+n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const thisMonth = () => today().slice(0, 7);
+const staffOpts = (list, sel) => list.map(s => `<option value="${s.id}" ${+sel === s.id ? 'selected' : ''}>${esc(s.code || '—')} · ${esc(s.name || '')}</option>`).join('');
+
 async function vPayroll() {
   loading('payroll');
-  let body;
+  const tabs = [['runs', 'Payroll runs'], ['sal', 'Salaries'], ['loans', 'Loans & advances'], ['bonus', 'Bonuses'], ['tax', 'Income tax'], ['setup', 'Pay items & settings']];
+  let body = '', after = () => {};
   if (payTab === 'runs') {
     const runs = await api('GET', '/api/payroll/runs');
-    const d = new Date(), m = d.getFullYear() + '-' + pad(d.getMonth() + 1);
-    body = `<div class="card" style="max-width:560px"><h2>Run payroll</h2><form id="rf" class="grid g2" style="align-items:end;margin-top:12px"><label class="f">Month<input type="month" name="month" value="${m}" required></label><button class="btn">Calculate payroll</button></form>
-     <p class="small muted">Calculates every active staff member with a salary structure: proration for joiners and leavers, unpaid leave, income tax (FY ${esc(S.taxYear)} slabs), PF, EOBI, loans and approved reimbursements. You can recalculate until you finalize.</p></div>
-     <div class="card scroll"><h2>Payroll runs</h2><table class="stack"><thead><tr><th>Month</th><th>Status</th><th class="num">Staff</th><th class="num">Net payable</th><th></th></tr></thead><tbody>
-     ${runs.map(r => `<tr class="click" data-go="#payroll-${r.id}"><td><b>${esc(r.month)}</b></td><td>${pill(r.status)}</td><td class="num">${r.staff}</td><td class="num">${rs(r.total)}</td><td class="right"><span class="small muted">Open ›</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No runs yet.</td></tr>'}</tbody></table></div>`;
+    const d = new Date(), last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    body = `<div class="card" style="max-width:640px"><h2>Prepare a payroll</h2><form id="nr" class="grid g3" style="align-items:end;margin-top:12px">
+      <label class="f">Month<input type="month" name="month" value="${thisMonth()}" required></label><label class="f">Salary date<input type="date" name="pay_date" value="${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}" required></label><button class="btn">Work out payroll</button></form>
+      <p class="small muted">Works out everyone employed in the month from their salary, part-month days, unpaid leave and absence, provident fund, EOBI, social security, income tax, loans, bonuses and approved reimbursement claims. It goes HR → approval → paid.</p></div>
+      <div class="card scroll"><h2>Payroll runs</h2><table class="stack"><thead><tr><th>Month</th><th>Status</th><th class="num">Employees</th><th class="num">Net pay</th><th class="num">Cost to firm</th><th>Salary date</th></tr></thead><tbody>
+      ${runs.map(r => `<tr class="click" data-go="#payroll-${r.id}"><td><b>${esc(r.month)}</b></td><td>${runPill(r.status)}</td><td class="num">${r.staff}</td><td class="num">${rs(r.net)}</td><td class="num">${rs(r.cost)}</td><td class="nowrap">${esc(r.pay_date)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No payroll yet.</td></tr>'}</tbody></table></div>`;
+    after = () => { $('#nr').onsubmit = guard(async e => { e.preventDefault(); const j = await api('POST', '/api/payroll/runs', Object.fromEntries(new FormData(e.target))); location.hash = '#payroll-' + j.id; }); };
+  } else if (payTab === 'sal') {
+    const st = await api('GET', '/api/payroll/staff');
+    body = `<div class="card scroll"><table class="stack"><thead><tr><th>Code</th><th>Name</th><th class="num">Monthly gross now</th><th>Latest salary from</th><th>Paid by</th><th>PF · EOBI · SS</th><th></th></tr></thead><tbody>
+      ${st.map(s => `<tr class="click" data-go="#pstaff-${s.id}"><td class="code">${esc(s.code || '—')}</td><td><b>${esc(s.name || '')}</b><br><span class="small muted">${esc(s.designation || '')}${s.status === 'Left' ? ' · left ' + esc(s.exit_date || '') : ''}</span></td>
+      <td class="num">${s.current_gross ? rs(s.current_gross) : '<span class="muted">—</span>'}</td><td>${s.latest ? esc(s.latest.effective_from.slice(0, 7)) + ' · ' + rs(s.latest.gross) : '<span class="pill warn">No salary</span>'}</td>
+      <td>${METHODS[s.pay.method || 'bank']}${(s.pay.method || 'bank') === 'bank' && !s.bank.iban ? ' <span class="pill warn">no IBAN</span>' : ''}</td><td class="small">${[s.pay.in_pf && 'PF', s.pay.in_eobi && 'EOBI', s.pay.in_sessi && 'SS'].filter(Boolean).join(' · ') || '—'}</td><td class="right"><span class="small muted">Open ›</span></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No staff yet. Complete an onboarding file first.</td></tr>'}</tbody></table></div>`;
+  } else if (payTab === 'loans') {
+    const [loans, st] = await Promise.all([api('GET', '/api/payroll/loans'), api('GET', '/api/payroll/staff')]);
+    body = `<div class="head" style="margin-bottom:10px"><p class="muted" style="margin:0">Recovered from salary in monthly instalments, from the month chosen, once paid out.</p><button class="btn" id="nl">+ Loan or advance</button></div>
+      <div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th>Kind</th><th class="num">Amount</th><th class="num">Instalment</th><th>From</th><th class="num">Recovered</th><th class="num">Balance</th><th>Paid out</th><th></th></tr></thead><tbody>
+      ${loans.map(l => `<tr><td><b>${esc(l.staff_name)}</b> <span class="small muted code">${esc(l.code || '')}</span></td><td>${l.kind === 'advance' ? 'Salary advance' : 'Loan'}</td><td class="num">${rs(l.amount)}</td><td class="num">${rs(l.instalment)}</td><td>${esc(l.first_month)}</td><td class="num">${rs(l.recovered)}</td><td class="num"><b>${rs(l.amount - l.recovered)}</b></td>
+      <td>${l.is_opening ? '<span class="pill grey">Opening balance</span>' : l.paid_on ? esc(l.paid_on) : '<span class="pill warn">Not paid out</span>'}</td><td class="nowrap">${!l.paid_on && !l.is_opening ? `<button class="btn sm ghost" data-lp="${l.id}">Paid out</button>` : ''} ${!l.recovered ? `<button class="btn sm ghost" data-ld="${l.id}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No loans or advances.</td></tr>'}</tbody></table>
+      <p class="small muted">Not recovered until it is marked paid out (or entered as an opening balance).</p></div>`;
+    after = () => {
+      $('#nl').onclick = () => modal(`<h2>Loan or salary advance</h2><form id="lf" class="grid"><label class="f">Staff<select name="staff_id" required><option value="">Select…</option>${staffOpts(st)}</select></label>
+        <div class="grid g2"><label class="f">Kind<select name="kind"><option value="advance">Salary advance</option><option value="loan">Loan</option></select></label><label class="f">Recover from (month)<input type="month" name="first_month" value="${thisMonth()}" required></label>
+        <label class="f">Amount (Rs)<input type="number" name="amount" min="1" step="0.01" required></label><label class="f">Monthly instalment (Rs)<input type="number" name="instalment" min="1" step="0.01" required></label>
+        <label class="f">Approved by<input name="approved_by" required></label><label class="f">Reference<input name="reference"></label><label class="f">Paid out on<input type="date" name="paid_on"></label></div>
+        <label class="chk"><input type="checkbox" name="is_opening">Opening balance (paid out before this system started)</label><p class="err" id="le"></p>
+        <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => m.querySelector('#lf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.is_opening = !!d.is_opening;
+          try { await api('POST', '/api/payroll/loans', d); close(); toast('Saved'); vPayroll(); } catch (er) { m.querySelector('#le').textContent = er.message; } });
+      $$('[data-lp]').forEach(b => b.onclick = () => modal(`<h2>Paid out</h2><form id="pf" class="grid"><label class="f">Date paid<input type="date" name="paid_on" value="${today()}" required></label><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => m.querySelector('#pf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/payroll/loans/${b.dataset.lp}/paid`, Object.fromEntries(new FormData(e.target))); close(); vPayroll(); })));
+      $$('[data-ld]').forEach(b => b.onclick = () => ask('Delete this loan?', async () => { await api('DELETE', '/api/payroll/loans/' + b.dataset.ld); vPayroll(); }, 'Delete'));
+    };
+  } else if (payTab === 'bonus') {
+    const [rows, st] = await Promise.all([api('GET', '/api/payroll/bonuses'), api('GET', '/api/payroll/staff')]);
+    body = `<div class="head" style="margin-bottom:10px"><p class="muted" style="margin:0">Bonuses and other one-off payments are paid with the chosen month's payroll.</p><button class="btn" id="nb">+ Bonus / one-off payment</button></div>
+      <div class="card scroll"><table class="stack"><thead><tr><th>Month</th><th>Staff</th><th>Kind</th><th class="num">Amount</th><th>Taxable</th><th>Approved by</th><th></th></tr></thead><tbody>
+      ${rows.map(b => `<tr><td>${esc(b.month)}</td><td><b>${esc(b.staff_name)}</b> <span class="small muted code">${esc(b.code || '')}</span></td><td>${BONUS_KINDS[b.kind] || esc(b.kind)}<div class="small muted">${esc(b.notes || '')}</div></td><td class="num">${rs(b.amount)}</td><td>${b.taxable ? 'Yes' : 'No'}</td><td>${esc(b.approved_by)}</td><td><button class="btn sm ghost" data-bd="${b.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">None yet.</td></tr>'}</tbody></table></div>`;
+    after = () => {
+      $('#nb').onclick = () => modal(`<h2>Bonus or one-off payment</h2><form id="bf" class="grid"><label class="f">Staff<select name="staff_id" required><option value="">Select…</option>${staffOpts(st)}</select></label>
+        <div class="grid g2"><label class="f">Paid with the payroll of<input type="month" name="month" value="${thisMonth()}" required></label><label class="f">Kind<select name="kind">${Object.entries(BONUS_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label class="f">Amount (Rs)<input type="number" name="amount" min="1" step="0.01" required></label><label class="f">Approved by<input name="approved_by" required></label></div>
+        <label class="chk"><input type="checkbox" name="taxable" checked>Taxable</label><label class="f">Notes<input name="notes"></label><p class="err" id="be"></p>
+        <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => m.querySelector('#bf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.taxable = !!d.taxable;
+          try { await api('POST', '/api/payroll/bonuses', d); close(); toast('Saved'); vPayroll(); } catch (er) { m.querySelector('#be').textContent = er.message; } });
+      $$('[data-bd]').forEach(b => b.onclick = () => ask('Delete this payment?', async () => { await api('DELETE', '/api/payroll/bonuses/' + b.dataset.bd); vPayroll(); }, 'Delete'));
+    };
+  } else if (payTab === 'tax') {
+    const [years, adj, st] = await Promise.all([api('GET', '/api/payroll/tax-years'), api('GET', '/api/payroll/tax-adjustments'), api('GET', '/api/payroll/staff')]);
+    body = `<div class="head" style="margin-bottom:10px"><h2>Salary tax slabs</h2><button class="btn ghost" id="ny">+ Tax year</button></div>
+      ${years.map(y => `<div class="card"><div class="head" style="margin:0 0 8px"><div><h3>${esc(y.name)} ${y.verified ? '<span class="pill ok">Checked by a tax adviser</span>' : '<span class="pill warn">Not yet checked by an adviser</span>'}</h3><p class="small muted" style="margin:4px 0 0">${esc(y.start_date)} to ${esc(y.end_date)} · ${esc(y.legal_reference || '')} ${y.source_url ? `· <a href="${esc(y.source_url)}" target="_blank" rel="noopener">source</a>` : ''}</p></div><button class="btn sm ghost" data-ye="${y.id}">Edit</button></div>
+      <div class="scroll"><table><thead><tr><th class="num">Annual taxable salary above</th><th class="num">Up to</th><th class="num">Fixed tax</th><th class="num">Plus % of amount above</th></tr></thead><tbody>${y.slabs.map(s => `<tr><td class="num">${mny(s.from_amount)}</td><td class="num">${s.to_amount === null ? '—' : mny(s.to_amount)}</td><td class="num">${mny(s.fixed_tax)}</td><td class="num">${+s.rate_pct}%</td></tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card muted">No tax years yet.</div>'}
+      <div class="head" style="margin:22px 0 10px"><div><h2>Tax already paid</h2><p class="small muted" style="margin:4px 0 0">Salary and tax from a previous employer this tax year, and advance tax paid elsewhere (certificates) that is taken off salary tax.</p></div><button class="btn ghost" id="na">+ Record</button></div>
+      <div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th>Tax year</th><th>Kind</th><th class="num">Taxable salary</th><th class="num">Tax</th><th>From month</th><th>Reference</th><th></th></tr></thead><tbody>
+      ${adj.map(a => `<tr><td><b>${esc(a.staff_name)}</b></td><td class="small">${esc(a.year_name)}</td><td>${a.kind === 'previous' ? 'Previous employer' : 'Advance tax: ' + (ADV_CATS[a.category] || esc(a.category))}</td><td class="num">${a.kind === 'previous' ? rs(a.taxable_income) : '—'}</td><td class="num">${rs(a.tax)}</td><td>${esc(a.adjust_from || '—')}</td><td class="small">${esc(a.reference)}</td><td><button class="btn sm ghost" data-ad="${a.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">None recorded.</td></tr>'}</tbody></table></div>`;
+    after = () => {
+      const yearForm = y => modal(`<h2>${y ? 'Edit' : 'New'} tax year</h2><form id="yf" class="grid"><label class="f">Name<input name="name" required value="${esc(y?.name || '')}" placeholder="Tax year 2028 salary slabs"></label>
+        <div class="grid g2"><label class="f">Starts<input type="date" name="start_date" required value="${esc(y?.start_date || '')}"></label><label class="f">Ends<input type="date" name="end_date" required value="${esc(y?.end_date || '')}"></label></div>
+        <label class="f">Legal reference<input name="legal_reference" value="${esc(y?.legal_reference || '')}"></label><label class="f">Link to the official source<input name="source_url" type="url" value="${esc(y?.source_url || '')}"></label>
+        <label class="chk"><input type="checkbox" name="verified" ${y?.verified ? 'checked' : ''}>Checked by a tax adviser</label>
+        <table><thead><tr><th>Above</th><th>Up to</th><th>Fixed tax</th><th>%</th><th></th></tr></thead><tbody id="sl">${(y?.slabs || [{ from_amount: 0, to_amount: null, fixed_tax: 0, rate_pct: 0 }]).map(s => `<tr><td><input type="number" value="${s.from_amount}"></td><td><input type="number" value="${s.to_amount ?? ''}"></td><td><input type="number" value="${s.fixed_tax}"></td><td><input type="number" step="0.0001" value="${s.rate_pct}"></td><td><button type="button" class="btn sm ghost" data-rs>×</button></td></tr>`).join('')}</tbody></table>
+        <div><button type="button" class="btn sm ghost" id="as">+ Slab</button></div><p class="err" id="ye"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => { const sl = m.querySelector('#sl');
+          m.querySelector('#as').onclick = () => sl.insertAdjacentHTML('beforeend', '<tr><td><input type="number"></td><td><input type="number"></td><td><input type="number" value="0"></td><td><input type="number" step="0.0001" value="0"></td><td><button type="button" class="btn sm ghost" data-rs>×</button></td></tr>');
+          sl.onclick = e => { if (e.target.matches('[data-rs]')) e.target.closest('tr').remove(); };
+          m.querySelector('#yf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.verified = !!d.verified; d.id = y?.id;
+            d.slabs = [...sl.rows].map(r => { const v = [...r.querySelectorAll('input')].map(i => i.value); return { from_amount: v[0], to_amount: v[1], fixed_tax: v[2], rate_pct: v[3] }; }).filter(s => s.from_amount !== '');
+            try { await api('POST', '/api/payroll/tax-years', d); close(); toast('Saved'); vPayroll(); } catch (er) { m.querySelector('#ye').textContent = er.message; } }; });
+      $('#ny').onclick = () => yearForm(null);
+      $$('[data-ye]').forEach(b => b.onclick = () => yearForm(years.find(y => y.id === +b.dataset.ye)));
+      $('#na').onclick = () => modal(`<h2>Tax already paid</h2><form id="af" class="grid"><label class="f">Staff<select name="staff_id" required><option value="">Select…</option>${staffOpts(st)}</select></label>
+        <div class="grid g2"><label class="f">Tax year<select name="year_id">${years.map(y => `<option value="${y.id}">${esc(y.name)}</option>`).join('')}</select></label><label class="f">Kind<select name="kind" id="ak"><option value="elsewhere">Advance tax paid elsewhere (certificate)</option><option value="previous">Salary and tax from a previous employer</option></select></label></div>
+        <div class="grid g2" id="adv"><label class="f">What the tax was paid on<select name="category">${Object.entries(ADV_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label class="f">Adjust from (payroll month)<input type="month" name="adjust_from" value="${thisMonth()}"></label><label class="f">Amount of the transaction (record only)<input type="number" name="transaction_amount"></label></div>
+        <div id="prv" hidden><label class="f">Taxable salary paid by the previous employer<input type="number" name="taxable_income"></label></div>
+        <div class="grid g2"><label class="f">Tax paid (Rs)<input type="number" name="tax" min="0" step="0.01" required></label><label class="f">Certificate date<input type="date" name="certificate_date"></label></div>
+        <label class="f">Certificate / receipt number and who collected it<input name="reference" required></label><p class="err" id="ae"></p>
+        <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+        (m, close) => { const k = m.querySelector('#ak'); k.onchange = () => { m.querySelector('#adv').hidden = k.value !== 'elsewhere'; m.querySelector('#prv').hidden = k.value !== 'previous'; };
+          m.querySelector('#af').onsubmit = async e => { e.preventDefault(); try { await api('POST', '/api/payroll/tax-adjustments', Object.fromEntries(new FormData(e.target))); close(); toast('Saved'); vPayroll(); } catch (er) { m.querySelector('#ae').textContent = er.message; } }; });
+      $$('[data-ad]').forEach(b => b.onclick = () => ask('Delete this record?', async () => { await api('DELETE', '/api/payroll/tax-adjustments/' + b.dataset.ad); vPayroll(); }, 'Delete'));
+    };
   } else {
-    const rows = await api('GET', '/api/salary');
-    body = `<div class="card scroll"><table class="stack"><thead><tr><th>Staff code</th><th>Name</th><th class="num">Gross / month</th><th>PF</th><th>Bank</th><th></th></tr></thead><tbody>
-     ${rows.map(r => { const g = SAL.reduce((a, [k]) => a + (+r.data?.[k] || 0), 0); return `<tr><td class="code">${esc(r.code || '—')}</td><td><b>${esc(r.name || 'Unnamed')}</b><br><span class="small muted">${esc(r.designation || '')} ${r.status === 'Left' ? '· left' : ''}</span></td><td class="num">${g ? rs(g) : '<span class="muted">not set</span>'}</td><td>${r.data?.pf ? 'Yes' : '—'}</td><td class="small">${esc(r.data?.bank || '—')}</td><td><button class="btn sm ghost" data-sal="${r.staff_id}">Edit</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No staff yet.</td></tr>'}</tbody></table></div>`;
-    window._sal = rows;
+    const { settings: P, items } = await api('GET', '/api/payroll/settings');
+    const itemSel = (name, v) => `<select name="${name}"><option value="">—</option>${items.map(i => `<option value="${i.id}" ${+v === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select>`;
+    const num = (name, label, step = '0.001') => `<label class="f">${label}<input type="number" step="${step}" name="${name}" value="${P[name] ?? ''}"></label>`;
+    body = `<div class="card"><h2>Pay items</h2><p class="small muted">The parts of a monthly salary. Each firm names its own; how each is taxed is for your adviser to confirm.</p><div class="scroll"><table><thead><tr><th>Name</th><th>Order on payslip</th><th>Taxable</th><th>Tax-free up to (% of basic)</th><th>In use</th><th></th></tr></thead><tbody>
+      ${items.map(i => `<tr data-pi="${i.id}"><td><input name="name" value="${esc(i.name)}"></td><td><input type="number" name="sort_order" value="${i.sort_order}" style="max-width:90px"></td><td><input type="checkbox" name="taxable" ${i.taxable ? 'checked' : ''}></td><td><input type="number" step="0.001" name="tax_free_pct_basic" value="${i.tax_free_pct_basic ?? ''}" style="max-width:120px"></td><td><input type="checkbox" name="active" ${i.active ? 'checked' : ''}></td><td><button class="btn sm" data-ps>Save</button></td></tr>`).join('')}
+      <tr data-pi=""><td><input name="name" placeholder="New pay item"></td><td><input type="number" name="sort_order" value="${(items.length + 1) * 10}" style="max-width:90px"></td><td><input type="checkbox" name="taxable" checked></td><td><input type="number" step="0.001" name="tax_free_pct_basic" style="max-width:120px"></td><td></td><td><button class="btn sm" data-ps>Add</button></td></tr></tbody></table></div>
+      <p class="small muted">Example: medical allowance tax-free up to 10% of basic. Needs the basic salary pay item chosen below.</p></div>
+      <form id="psf" class="card grid"><h2>Payroll settings</h2>
+      <div class="sec" style="margin:4px 0 0">Automatic salary split (optional) — enter a gross and it is split by these %</div>
+      <div class="grid g3"><label class="f">Basic salary pay item${itemSel('basic_item', P.basic_item)}</label>${num('basic_pct', 'Basic % of gross')}<span></span>
+      <label class="f">House rent pay item${itemSel('house_rent_item', P.house_rent_item)}</label>${num('house_rent_pct', 'House rent % of gross')}<span></span>
+      <label class="f">Utilities pay item${itemSel('utilities_item', P.utilities_item)}</label>${num('utilities_pct', 'Utilities % of gross')}</div>
+      <div class="sec" style="margin:8px 0 0">One day's pay</div><label class="f" style="max-width:420px">Used for unpaid leave, absence, and part months when joining or leaving<select name="day_rate">${Object.entries(DAY_RATES).map(([k, v]) => `<option value="${k}" ${P.day_rate === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <div class="sec" style="margin:8px 0 0">Provident fund (blank: none)</div><div class="grid g3">${num('pf_employee_pct', 'Employee %')}${num('pf_employer_pct', 'Company %')}<label class="f">Worked out on<select name="pf_base"><option value="gross" ${P.pf_base === 'gross' ? 'selected' : ''}>Gross salary</option><option value="basic" ${P.pf_base === 'basic' ? 'selected' : ''}>Basic salary</option></select></label></div>
+      <label class="f">Provident fund reference (e.g. trust deed and clause)<input name="pf_source" value="${esc(P.pf_source || '')}"></label>
+      <div class="sec" style="margin:8px 0 0">EOBI (blank: none)</div><div class="grid g3">${num('eobi_wage', 'Wage contributions are worked out on (Rs)', '1')}${num('eobi_employee_pct', 'Employee %')}${num('eobi_employer_pct', 'Company %')}</div>
+      <label class="f">EOBI reference (law and notification)<input name="eobi_source" value="${esc(P.eobi_source || '')}"></label>
+      <div class="sec" style="margin:8px 0 0">Social security, e.g. SESSI (blank: none)</div><div class="grid g3">${num('sessi_pct', 'Company % of gross')}${num('sessi_cap', 'Worked out on at most (Rs)', '1')}<label class="f">Reference<input name="sessi_source" value="${esc(P.sessi_source || '')}"></label></div>
+      <div class="sec" style="margin:8px 0 0">Salary advances</div><div class="grid g3">${num('advance_limit_x', 'At most (× monthly gross)', '0.01')}${num('advance_max_months', 'Recovered within (months)', '1')}</div>
+      <p class="small muted">No rate is built into the software: enter the current figures from the law, notification or your policies and keep the reference.</p>
+      <div class="actions"><span></span><button class="btn">Save settings</button></div></form>`;
+    after = () => {
+      $$('[data-ps]').forEach(b => b.onclick = guard(async () => { const tr = b.closest('tr'), g = n => tr.querySelector(`[name=${n}]`);
+        await api('POST', '/api/payroll/items', { id: tr.dataset.pi ? +tr.dataset.pi : null, name: g('name').value, sort_order: g('sort_order').value, taxable: g('taxable').checked, tax_free_pct_basic: g('tax_free_pct_basic').value, active: g('active') ? g('active').checked : true }); toast('Saved'); vPayroll(); }));
+      $('#psf').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/payroll/settings', Object.fromEntries(new FormData(e.target))); toast('Payroll settings saved'); vPayroll(); });
+    };
   }
-  shell(`<div class="head"><h1>Payroll</h1></div><div class="tabs" style="margin-bottom:14px;max-width:420px"><button class="${payTab === 'runs' ? 'on' : ''}" data-pt="runs">Payroll runs</button><button class="${payTab === 'sal' ? 'on' : ''}" data-pt="sal">Salary structures</button></div>${body}`, 'payroll');
+  shell(`<div class="head"><h1>Payroll</h1></div><div class="tabs" style="margin-bottom:14px">${tabs.map(([k, t]) => `<button class="${payTab === k ? 'on' : ''}" data-pt="${k}">${t}</button>`).join('')}</div>${body}`, 'payroll');
   $$('[data-pt]').forEach(b => b.onclick = () => { payTab = b.dataset.pt; vPayroll(); });
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
-  if ($('#rf')) $('#rf').onsubmit = guard(async e => { e.preventDefault(); const j = await api('POST', '/api/payroll/runs', Object.fromEntries(new FormData(e.target))); location.hash = '#payroll-' + j.id; });
-  $$('[data-sal]').forEach(b => b.onclick = () => salaryForm(window._sal.find(r => r.staff_id === +b.dataset.sal)));
+  after();
 }
-function salaryForm(r) {
-  const d = r.data || { pf: false, eobi: true }, bi = r.bank_info || {};
-  if (!d.bank && bi.name) d.bank = bi.name; if (!d.iban && bi.iban) d.iban = bi.iban; if (!d.account_title && bi.title) d.account_title = bi.title; if (!d.ntn && bi.ntn) d.ntn = bi.ntn;
-  modal(`<h2>Salary — ${esc(r.name)}</h2><form id="sf" class="grid"><div class="sec" style="margin:8px 0 0">Monthly earnings (Rs)</div><div class="grid g2">${SAL.map(([k, t]) => `<label class="f">${t}<input type="number" min="0" name="${k}" value="${esc(d[k] ?? '')}"></label>`).join('')}</div>
-   <p class="small muted" id="gross"></p><div class="sec" style="margin:8px 0 0">Deductions</div><div class="grid g2">
-   <label class="chk"><input type="checkbox" name="pf" ${d.pf ? 'checked' : ''}>Provident fund (${S.pfRate}% of basic)</label><label class="chk"><input type="checkbox" name="eobi" ${d.eobi !== false ? 'checked' : ''}>EOBI</label>
-   <label class="f">Loan / advance recovery per month<input type="number" min="0" name="loan" value="${esc(d.loan ?? '')}"></label><label class="f">Other monthly deduction<input type="number" min="0" name="other_deduction" value="${esc(d.other_deduction ?? '')}"></label>
-   <label class="f">Income tax override per month (blank = calculate)<input type="number" min="0" name="tax_override" value="${esc(d.tax_override ?? '')}"></label><label class="f">NTN (if any)<input name="ntn" value="${esc(d.ntn || '')}"></label></div>
-   <div class="sec" style="margin:8px 0 0">Bank details</div><div class="grid g2"><label class="f">Bank<input name="bank" value="${esc(d.bank || '')}"></label><label class="f">Account title<input name="account_title" value="${esc(d.account_title || r.name || '')}"></label></div>
-   <label class="f">IBAN<input name="iban" value="${esc(d.iban || '')}" placeholder="PK36SCBL0000001123456702" maxlength="24"></label>
-   <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save salary</button></div></form>`, (m, close) => {
-    const f = m.querySelector('#sf'), upd = () => { const g = SAL.reduce((a, [k]) => a + (+f[k].value || 0), 0); m.querySelector('#gross').textContent = 'Gross: ' + rs(g) + ' per month · ' + rs(g * 12) + ' per year'; };
-    f.oninput = upd; upd();
-    f.onsubmit = guard(async e => { e.preventDefault(); const o = Object.fromEntries(new FormData(f)); o.pf = f.pf.checked; o.eobi = f.eobi.checked; o.iban = (o.iban || '').replace(/\s/g, '').toUpperCase();
-      await api('PUT', '/api/salary/' + r.staff_id, o); close(); toast('Salary saved'); vPayroll(); });
-  });
+
+async function vPStaff(id) {
+  loading('payroll');
+  const [s, { settings: P, items }, years] = await Promise.all([api('GET', '/api/payroll/staff/' + id), api('GET', '/api/payroll/settings'), api('GET', '/api/payroll/tax-years')]);
+  const active = items.filter(i => i.active), latest = s.revisions[0];
+  const canSplit = P.basic_item && (P.basic_pct || P.house_rent_pct || P.utilities_pct);
+  shell(`<div class="head"><div><p class="muted small"><a href="#payroll">Payroll</a> › Salaries</p><h1>${esc(s.name)} <span class="code small muted">${esc(s.code || '')}</span></h1><p class="muted small" style="margin:4px 0 0">${esc(s.designation || '')} · joined ${esc(s.doj || '—')}</p></div>
+  <div class="acts">${years.map(y => `<a class="btn ghost sm" href="#taxst-${s.id}_${y.id}">Tax statement ${esc(y.name.replace(/ salary slabs/i, ''))}</a>`).join('')}</div></div>
+  <div class="grid g2"><form id="pp" class="card grid"><h2>Pay details</h2>
+   <label class="f">Salary paid by<select name="method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${(s.pay.method || 'bank') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   <div class="grid g2"><label class="f">Bank<input name="bank_name" value="${esc(s.bank.name || '')}"></label><label class="f">Account title<input name="account_title" value="${esc(s.bank.title || s.name || '')}"></label></div>
+   <label class="f">IBAN or account number<input name="iban" value="${esc(s.bank.iban || '')}"></label><div class="grid g2"><label class="f">Branch<input name="branch" value="${esc(s.bank.branch || '')}"></label><label class="f">NTN<input name="ntn" value="${esc(s.bank.ntn || '')}"></label></div>
+   <label class="chk"><input type="checkbox" name="in_pf" ${s.pay.in_pf ? 'checked' : ''}>Member of the provident fund</label>
+   <label class="chk"><input type="checkbox" name="in_eobi" ${s.pay.in_eobi ? 'checked' : ''}>Registered with EOBI</label><label class="f">EOBI registration number<input name="eobi_no" value="${esc(s.pay.eobi_no || '')}"></label>
+   <label class="chk"><input type="checkbox" name="in_sessi" ${s.pay.in_sessi ? 'checked' : ''}>Covered by social security (e.g. SESSI)</label><label class="f">Social security number<input name="sessi_no" value="${esc(s.pay.sessi_no || '')}"></label>
+   <div class="actions"><span></span><button class="btn">Save pay details</button></div></form>
+  <form id="rv" class="card grid"><h2>${latest ? 'New salary revision' : 'Salary on joining'}</h2>
+   <div class="grid g2"><label class="f">Starts from (month)<input type="month" name="month" required value="${latest ? thisMonth() : esc((s.doj || today()).slice(0, 7))}"></label><label class="f">Reason<input name="reason" value="${latest ? 'Annual increment' : 'On joining'}"></label></div>
+   ${canSplit ? `<div class="note"><div class="grid g2" style="align-items:end"><label class="f">Monthly gross (Rs)<input type="number" id="gr" min="0" step="1"></label><button type="button" class="btn ghost" id="split">Split automatically</button></div><p class="small muted" style="margin:6px 0 0">Other items (e.g. medical, conveyance) are kept as entered. Splits into ${[[P.basic_item, P.basic_pct], [P.house_rent_item, P.house_rent_pct], [P.utilities_item, P.utilities_pct]].filter(([i, p]) => i && p).map(([i, p]) => `${esc(items.find(x => x.id === +i)?.name)} ${+p}%`).join(', ')}.</p></div>` : '<p class="small muted">Tip: set the Basic / House rent / Utilities % in Pay items & settings to split a gross automatically.</p>'}
+   ${active.map(i => `<label class="f">${esc(i.name)} ${i.taxable ? '' : '<span class="muted">(not taxable)</span>'}${i.tax_free_pct_basic ? `<span class="muted">(tax-free up to ${+i.tax_free_pct_basic}% of basic)</span>` : ''}<input type="number" min="0" step="0.01" data-item="${i.id}" value="${latest?.lines.find(l => l.pay_item_id === i.id)?.amount ?? ''}"></label>`).join('')}
+   <p><b>Monthly gross: <span id="tot">—</span></b></p><p class="err" id="re"></p><div class="actions"><span></span><button class="btn">Save salary</button></div></form></div>
+  <div class="card"><h2>Salary history</h2>${s.revisions.map(r => `<div class="row"><div><b>${esc(r.month)}</b> · ${esc(r.reason || '')}<div class="small muted">${r.lines.map(l => `${esc(l.name)} ${rs(l.amount)}`).join(' · ')}</div></div><div class="nowrap"><b>${rs(r.lines.reduce((a, l) => a + l.amount, 0))}</b> <button class="btn sm ghost" data-rd="${r.id}">Delete</button></div></div>`).join('') || '<p class="muted">No salary yet. Payroll leaves people without a salary out.</p>'}</div>`, 'payroll');
+  const tot = () => { const t = $$('[data-item]').reduce((a, i) => a + (+i.value || 0), 0); $('#tot').textContent = rs(t); };
+  $$('[data-item]').forEach(i => i.oninput = tot); tot();
+  if ($('#split')) $('#split').onclick = guard(async () => { const parts = await api('POST', '/api/payroll/split', { gross: $('#gr').value }); $$('[data-item]').forEach(i => { if (parts[i.dataset.item] !== undefined) i.value = parts[i.dataset.item]; }); tot(); });
+  $('#pp').onsubmit = guard(async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); ['in_pf', 'in_eobi', 'in_sessi'].forEach(k => d[k] = f[k].checked); await api('PUT', `/api/payroll/staff/${id}/profile`, d); toast('Pay details saved'); });
+  $('#rv').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.lines = $$('[data-item]').map(i => ({ pay_item_id: +i.dataset.item, amount: i.value }));
+    try { await api('POST', `/api/payroll/staff/${id}/revisions`, d); toast('Salary saved'); vPStaff(id); } catch (er) { $('#re').textContent = er.message; } };
+  $$('[data-rd]').forEach(b => b.onclick = () => ask('Delete this salary revision?', async () => { await api('DELETE', '/api/payroll/revisions/' + b.dataset.rd); vPStaff(id); }, 'Delete'));
 }
+
 async function vRun(id) {
   loading('payroll');
   const run = await api('GET', '/api/payroll/runs/' + id);
-  const T = k => run.slips.reduce((a, s) => a + (+get(s.data, k) || 0), 0);
-  const draft = run.status === 'Draft';
-  shell(`<div class="head"><div><p class="muted small"><a href="#payroll">Payroll</a> › ${esc(run.month)}</p><h1>Payroll ${esc(run.month)} ${pill(run.status)}</h1></div>
-  <div class="acts"><a class="btn ghost" href="/api/payroll/runs/${run.id}/register.csv">Payroll register (CSV)</a><a class="btn ghost" href="/api/payroll/runs/${run.id}/bank.csv">Bank transfer file (CSV)</a>
-  ${draft ? `<button class="btn ghost" id="del">Delete draft</button><button class="btn ghost" id="recalc">Recalculate</button><button class="btn" id="fin">Finalize</button>` : ''}</div></div>
-  <div class="grid g4"><div class="card kpi"><b>${run.slips.length}</b><span class="muted small">Staff paid</span></div><div class="card kpi"><b>${rs(T('gross'))}</b><span class="muted small">Gross salary</span></div>
-  <div class="card kpi"><b>${rs(T('deductions.income_tax'))}</b><span class="muted small">Income tax withheld</span></div><div class="card kpi"><b>${rs(T('net'))}</b><span class="muted small">Net payable</span></div></div>
-  <div class="card scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>Staff</th><th class="num">Paid days</th><th class="num">Gross</th><th class="num">Tax</th><th class="num">PF</th><th class="num">EOBI</th><th class="num">Loan + other</th><th class="num">Claims</th><th class="num">Net pay</th><th></th></tr></thead><tbody>
-  ${run.slips.map(s => { const d = s.data; return `<tr><td><b>${esc(d.name)}</b><br><span class="small muted code">${esc(d.code || '')}</span>${!d.iban ? ' <span class="pill warn">no IBAN</span>' : ''}</td><td class="num">${d.paid_days - d.unpaid_leave_days}/${d.days_in_month}</td><td class="num">${rs(d.gross)}</td><td class="num">${rs(d.deductions.income_tax)}</td><td class="num">${rs(d.deductions.provident_fund)}</td><td class="num">${rs(d.deductions.eobi)}</td><td class="num">${rs(d.deductions.loan + d.deductions.other)}</td><td class="num">${rs(d.reimbursements)}</td><td class="num"><b>${rs(d.net)}</b></td><td><a class="btn sm ghost" href="#slip-${s.id}">Payslip</a></td></tr>`; }).join('') || '<tr><td colspan="10" class="muted">No one to pay. Add salary structures for active staff first.</td></tr>'}
-  ${run.slips.length ? `<tr><td><b>Total</b></td><td></td><td class="num"><b>${rs(T('gross'))}</b></td><td class="num"><b>${rs(T('deductions.income_tax'))}</b></td><td class="num"><b>${rs(T('deductions.provident_fund'))}</b></td><td class="num"><b>${rs(T('deductions.eobi'))}</b></td><td class="num"><b>${rs(T('deductions.loan') + T('deductions.other'))}</b></td><td class="num"><b>${rs(T('reimbursements'))}</b></td><td class="num"><b>${rs(T('net'))}</b></td><td></td></tr>` : ''}</tbody></table></div>
-  <p class="small muted">Employer cost on top of gross: PF ${rs(T('employer.provident_fund'))}, EOBI ${rs(T('employer.eobi'))}. ${draft ? 'Finalizing locks the run, publishes payslips to staff and marks included claims as paid.' : 'Finalized ' + (run.finalized_at ? fmtT(run.finalized_at) : '') + '.'}</p>`, 'payroll');
-  if (!draft) return;
-  $('#recalc').onclick = guard(async () => { await api('POST', '/api/payroll/runs', { month: run.month }); toast('Recalculated'); vRun(id); });
-  $('#fin').onclick = () => ask(`Finalize payroll for ${run.month}? Payslips will be visible to staff and the run can no longer change.`, async () => { await api('POST', `/api/payroll/runs/${id}/finalize`); toast('Payroll finalized'); vRun(id); }, 'Finalize');
-  $('#del').onclick = () => ask('Delete this draft run?', async () => { await api('DELETE', '/api/payroll/runs/' + id); location.hash = '#payroll'; }, 'Delete');
+  const L = run.lines, T = k => r2(L.reduce((a, l) => a + (+l[k] || 0), 0));
+  const st = run.status, admin = ME.role === 'admin';
+  const ded = l => r2(l.pf_employee + l.income_tax + l.eobi_employee + l.loan_recovery);
+  shell(`<div class="head"><div><p class="muted small"><a href="#payroll">Payroll</a> › ${esc(run.month.slice(0, 7))}</p><h1>Payroll ${new Date(run.month + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} ${runPill(st)}</h1>
+  <p class="muted small" style="margin:6px 0 0">Salary date ${esc(run.pay_date)} · one day's pay: ${DAY_RATES[run.day_rate]} · prepared by ${esc(run.prepared_name || '—')}${run.approved_name ? ' · approved by ' + esc(run.approved_name) : ''}${run.paid_at ? ' · paid ' + esc(run.paid_at) + (run.paid_reference ? ' (' + esc(run.paid_reference) + ')' : '') : ''}</p></div>
+  <div class="acts"><a class="btn ghost" href="#slips-${run.id}">Payslips</a><a class="btn ghost" href="/api/payroll/runs/${run.id}/register.csv">Register (CSV)</a><a class="btn ghost" href="/api/payroll/runs/${run.id}/bank.csv">Bank file (CSV)</a></div></div>
+  <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px">${st === 'draft' ? `<button class="btn ghost" id="abs">Absences</button><button class="btn ghost" id="rc">Work out again</button><button class="btn ghost" id="dl">Delete</button><span style="flex:1"></span><button class="btn" id="sub">Send for approval</button>`
+    : st === 'pending' ? `<button class="btn ghost" id="ret">Send back for changes</button><span style="flex:1"></span>${admin ? '<button class="btn okb" id="apr">Approve</button>' : '<span class="muted small">Waiting for an admin to approve.</span>'}`
+    : st === 'approved' ? `${admin ? '<button class="btn ghost" id="ret">Reopen</button>' : ''}<span style="flex:1"></span><span class="small muted">Payslips are now visible to staff.</span><button class="btn" id="pd">Mark salaries paid</button>` : '<span class="muted">Paid. This payroll is closed.</span>'}</div>
+  ${(run.warnings || []).length ? `<div class="errs" style="background:#fdf0dc;color:var(--warn)"><b>Check before approving:</b><br>${run.warnings.map(esc).join('<br>')}</div>` : ''}
+  <div class="grid g4"><div class="card kpi"><b>${L.length}</b><span class="muted small">Employees</span></div><div class="card kpi"><b>${rs(T('gross') + T('bonus'))}</b><span class="muted small">Earnings (gross + bonuses)</span></div>
+  <div class="card kpi"><b>${rs(T('net'))}</b><span class="muted small">Net pay${T('reimbursements') ? ', incl. ' + rs(T('reimbursements')) + ' claims' : ''}</span></div><div class="card kpi"><b>${rs(T('gross') + T('bonus') + T('pf_employer') + T('eobi_employer') + T('sessi_employer'))}</b><span class="muted small">Cost to the firm</span></div></div>
+  <div class="card scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>Employee</th><th class="num">Days paid</th><th class="num">Gross</th><th class="num">Bonus</th><th class="num">PF</th><th class="num">Income tax</th><th class="num">EOBI</th><th class="num">Loans</th><th class="num">Claims</th><th class="num">Net pay</th><th></th></tr></thead><tbody>
+  ${L.map(l => `<tr><td><b>${esc(l.snapshot.name)}</b><br><span class="small muted code">${esc(l.snapshot.code || '')}</span>${l.payment_method !== 'bank' ? ` <span class="pill grey">${METHODS[l.payment_method]}</span>` : ''}</td><td class="num">${+(l.days_payable - l.unpaid_days).toFixed(2)} / ${+l.month_days}</td><td class="num">${mny(l.gross)}</td><td class="num">${l.bonus ? mny(l.bonus) : '—'}</td><td class="num">${l.pf_employee ? mny(l.pf_employee) : '—'}</td>
+  <td class="num">${mny(l.income_tax)}${l.tax_adjusted ? `<div class="small muted">less adv. ${mny(l.tax_adjusted)}</div>` : ''}</td><td class="num">${l.eobi_employee ? mny(l.eobi_employee) : '—'}</td><td class="num">${l.loan_recovery ? mny(l.loan_recovery) : '—'}</td><td class="num">${l.reimbursements ? mny(l.reimbursements) : '—'}</td><td class="num"><b>${mny(l.net)}</b></td><td><a class="btn sm ghost" href="#slip-${l.id}">Payslip</a></td></tr>`).join('') || '<tr><td colspan="11" class="muted">No one on this payroll. Add salaries under Payroll → Salaries.</td></tr>'}
+  ${L.length ? `<tr><td><b>Total</b></td><td></td><td class="num"><b>${mny(T('gross'))}</b></td><td class="num"><b>${mny(T('bonus'))}</b></td><td class="num"><b>${mny(T('pf_employee'))}</b></td><td class="num"><b>${mny(T('income_tax'))}</b></td><td class="num"><b>${mny(T('eobi_employee'))}</b></td><td class="num"><b>${mny(T('loan_recovery'))}</b></td><td class="num"><b>${mny(T('reimbursements'))}</b></td><td class="num"><b>${mny(T('net'))}</b></td><td></td></tr>` : ''}</tbody></table></div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Paid by the firm on top of gross</h3><dl><dt>Provident fund (company)</dt><dd>${rs(T('pf_employer'))}</dd><dt>EOBI (company)</dt><dd>${rs(T('eobi_employer'))}</dd><dt>Social security</dt><dd>${rs(T('sessi_employer'))}</dd></dl></div>
+  <div class="card"><h3>To deposit</h3><dl><dt>Income tax deducted</dt><dd>${rs(T('income_tax'))}</dd><dt>Provident fund (both shares)</dt><dd>${rs(T('pf_employee') + T('pf_employer'))}</dd><dt>EOBI (both shares)</dt><dd>${rs(T('eobi_employee') + T('eobi_employer'))}</dd><dt>Part-month & unpaid deductions</dt><dd>${rs(T('part_month_deduction') + T('unpaid_deduction'))}</dd></dl></div></div>`, 'payroll');
+  const act = (url, msg, body) => guard(async () => { await api('POST', `/api/payroll/runs/${id}/${url}`, body || {}); toast(msg); vRun(id); });
+  if ($('#rc')) $('#rc').onclick = act('recalculate', 'Worked out again');
+  if ($('#sub')) $('#sub').onclick = () => ask(`Send the ${run.month.slice(0, 7)} payroll for approval? It can no longer be changed unless it is sent back.`, async () => { await api('POST', `/api/payroll/runs/${id}/submit`); toast('Sent for approval'); vRun(id); }, 'Send');
+  if ($('#apr')) $('#apr').onclick = () => ask(`Approve the ${run.month.slice(0, 7)} payroll? Net pay ${rs(T('net'))}. Payslips become visible to staff.`, async () => { await api('POST', `/api/payroll/runs/${id}/approve`); toast('Approved'); vRun(id); }, 'Approve');
+  if ($('#ret')) $('#ret').onclick = () => modal(`<h2>${st === 'approved' ? 'Reopen payroll' : 'Send back for changes'}</h2><form id="rt" class="grid"><label class="f">Reason<input name="reason" required></label><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Send back</button></div></form>`,
+    (m, close) => m.querySelector('#rt').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/payroll/runs/${id}/return`, Object.fromEntries(new FormData(e.target))); close(); vRun(id); }));
+  if ($('#pd')) $('#pd').onclick = () => modal(`<h2>Salaries paid</h2><form id="pf" class="grid"><label class="f">Date paid<input type="date" name="paid_at" value="${esc(run.pay_date)}" required></label><label class="f">Bank / cheque reference<input name="reference"></label><p class="small muted">Approved reimbursement claims in this payroll are marked paid.</p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Mark paid</button></div></form>`,
+    (m, close) => m.querySelector('#pf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/payroll/runs/${id}/paid`, Object.fromEntries(new FormData(e.target))); close(); toast('Marked paid'); vRun(id); }));
+  if ($('#dl')) $('#dl').onclick = () => ask('Delete this payroll being prepared?', async () => { await api('DELETE', '/api/payroll/runs/' + id); location.hash = '#payroll'; }, 'Delete');
+  if ($('#abs')) $('#abs').onclick = guard(async () => {
+    const [st2, ab] = await Promise.all([api('GET', '/api/payroll/staff'), api('GET', '/api/payroll/absences/' + run.month.slice(0, 7))]);
+    modal(`<h2>Absent without approval — ${esc(run.month.slice(0, 7))}</h2><p class="small muted">Days without pay on top of unpaid leave. Approved unpaid leave is counted automatically.</p><form id="af"><table><tbody>${st2.filter(s => s.status !== 'Left' || (s.exit_date || '') >= run.month).map(s => { const a = ab.find(x => x.staff_id === s.id); return `<tr><td>${esc(s.name)} <span class="small muted">${esc(s.code || '')}</span></td><td style="width:110px"><input type="number" min="0" step="0.5" data-ab="${s.id}" value="${a ? a.days : ''}"></td></tr>`; }).join('')}</tbody></table>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save & work out again</button></div></form>`,
+      (m, close) => m.querySelector('#af').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/payroll/absences/' + run.month.slice(0, 7), [...m.querySelectorAll('[data-ab]')].map(i => ({ staff_id: +i.dataset.ab, days: i.value }))); await api('POST', `/api/payroll/runs/${id}/recalculate`); close(); toast('Saved'); vRun(id); }));
+  });
+}
+
+function slipHtml(l, firm) {
+  const final = ['approved', 'paid'].includes(l.run_status), s = l.snapshot;
+  const earnings = r2(l.gross + l.bonus), deductions = r2(l.pf_employee + l.income_tax + l.eobi_employee + l.loan_recovery);
+  return `<div class="slip payslip"><header><div><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(firm)}</div><p class="muted small" style="margin:6px 0 0">Payslip for ${new Date(l.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}${final ? '' : ' (DRAFT)'}</p></div>
+  <dl style="margin:0;grid-template-columns:auto auto"><dt>Employee</dt><dd><b>${esc(s.name)}</b> (${esc(s.code || '—')})</dd><dt>CNIC</dt><dd>${esc(s.cnic || '—')}</dd><dt>Designation</dt><dd>${esc(s.designation || '—')}</dd><dt>Section</dt><dd>${esc(s.section || '—')}</dd></dl></header>
+  <p class="small">Days paid: <b>${+l.days_payable}</b> of ${+l.month_days}${l.unpaid_days ? `; ${+l.unpaid_days} without pay` : ''} · Paid by ${METHODS[l.payment_method]}${l.iban ? ': ' + esc(l.bank_name) + ' ' + esc(l.iban) : ''}</p>
+  <div class="grid g2"><div><table><thead><tr><th>Earnings</th><th class="num">Amount</th></tr></thead><tbody>${l.items.map(i => `<tr><td>${esc(i.name)}</td><td class="num">${mny(i.amount)}</td></tr>`).join('')}${l.bonus ? `<tr><td>Bonuses and one-off payments</td><td class="num">${mny(l.bonus)}</td></tr>` : ''}</tbody><tfoot><tr><th>Total earnings</th><th class="num">${mny(earnings)}</th></tr></tfoot></table></div>
+  <div><table><thead><tr><th>Deductions</th><th class="num">Amount</th></tr></thead><tbody>${l.pf_employee ? `<tr><td>Provident fund</td><td class="num">${mny(l.pf_employee)}</td></tr>` : ''}
+  ${l.income_tax || l.tax_adjusted ? `<tr><td>Income tax${l.tax_adjusted ? ` <span class="muted small">(month's tax ${mny(l.income_tax + l.tax_adjusted)}, less advance tax ${mny(l.tax_adjusted)})</span>` : ''}</td><td class="num">${mny(l.income_tax)}</td></tr>` : ''}${l.eobi_employee ? `<tr><td>EOBI</td><td class="num">${mny(l.eobi_employee)}</td></tr>` : ''}
+  ${l.loans.map(x => `<tr><td>${x.kind === 'advance' ? 'Salary advance' : 'Loan'} recovery <span class="muted small">(balance after: ${mny(x.balance_after)})</span></td><td class="num">${mny(x.amount)}</td></tr>`).join('')}${deductions ? '' : '<tr><td class="muted">None</td><td></td></tr>'}</tbody><tfoot><tr><th>Total deductions</th><th class="num">${mny(deductions)}</th></tr></tfoot></table>
+  ${l.reimbursements ? `<table style="margin-top:10px"><tbody><tr><td>Reimbursements (approved claims, not taxable)</td><td class="num">${mny(l.reimbursements)}</td></tr></tbody></table>` : ''}</div></div>
+  <div class="net"><span>Net pay</span><span>Rs ${mny(l.net)}</span></div>
+  <p class="small muted" style="margin-top:12px">${l.pf_employer || l.eobi_employer ? `Paid by the firm on your behalf:${l.pf_employer ? ' provident fund ' + mny(l.pf_employer) : ''}${l.eobi_employer ? (l.pf_employer ? ',' : '') + ' EOBI ' + mny(l.eobi_employer) : ''}. ` : ''}${l.ytd ? `Tax year to date: taxable salary ${mny(l.ytd.taxable)}, income tax deducted ${mny(l.ytd.tax)}. ` : ''}Projected taxable salary for the tax year ${mny(l.annual_taxable)}; tax on the slabs ${mny(l.annual_tax)}.</p>
+  <p class="small muted">This is a computer-generated payslip.</p></div>`;
 }
 async function vMyPayslips() {
   loading('payslips');
   const rows = await api('GET', '/api/payslips/mine');
   shell(`<div class="head"><h1>My payslips</h1></div><div class="card" style="max-width:640px"><table><thead><tr><th>Month</th><th class="num">Net pay</th><th></th></tr></thead><tbody>
-  ${rows.map(r => `<tr><td><b>${esc(r.month)}</b></td><td class="num">${rs(r.net)}</td><td class="right"><a class="btn sm ghost" href="#slip-${r.id}">View</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No payslips yet. They appear here once HR finalizes payroll.</td></tr>'}</tbody></table></div>`, 'payslips');
+  ${rows.map(r => `<tr><td><b>${esc(r.month)}</b> ${r.status === 'paid' ? '<span class="pill ok">Paid</span>' : ''}</td><td class="num">${rs(r.net)}</td><td class="right"><a class="btn sm ghost" href="#slip-${r.id}">View</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No payslips yet. They appear here once payroll is approved.</td></tr>'}</tbody></table></div>`, 'payslips');
 }
 async function vSlip(id) {
   loading(PORTAL === 'admin' ? 'payroll' : 'payslips');
-  const d = await api('GET', '/api/payslips/' + id);
-  const mName = new Date(d.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  const lines = (o, labels) => Object.keys(labels).map(k => [k, o[k]]).filter(([, v]) => v).map(([k, v]) => `<tr><td>${labels[k] || k}</td><td class="num">${rs(v)}</td></tr>`).join('');
-  const EL = Object.fromEntries(SAL), DL = { income_tax: 'Income tax', provident_fund: 'Provident fund', eobi: 'EOBI', loan: 'Loan / advance', other: 'Other deduction' };
+  const l = await api('GET', '/api/payslips/' + id);
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>${slipHtml(l, l.firm)}`, PORTAL === 'admin' ? 'payroll' : 'payslips');
+}
+async function vSlips(runId) {
+  loading('payroll');
+  const { firm, lines } = await api('GET', '/api/payslips/run/' + runId);
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><a class="btn ghost" href="#payroll-${runId}">‹ Back to payroll</a><button class="btn" onclick="window.print()">Print all</button></div>${lines.map(l => slipHtml(l, firm)).join('') || '<p class="muted">No payslips.</p>'}`, 'payroll');
+}
+async function vTaxStatement(arg) {
+  const [sid, yid] = String(arg).split('_');
+  loading('payroll');
+  const t = await api('GET', `/api/payroll/tax-statement/${sid}/${yid}`);
+  const tot = k => r2(t.lines.reduce((a, l) => a + l[k], 0));
   shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>
-  <div class="slip"><header><div><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(d.firm)}</div><p class="muted small" style="margin:6px 0 0">Payslip for ${esc(mName)}${d.status !== 'Finalized' ? ' · DRAFT' : ''}</p></div>
-  <dl style="margin:0;grid-template-columns:auto auto"><dt>Name</dt><dd><b>${esc(d.name)}</b></dd><dt>Staff code</dt><dd>${esc(d.code || '—')}</dd><dt>Designation</dt><dd>${esc(d.designation || '—')}</dd><dt>CNIC</dt><dd>${esc(d.cnic || '—')}</dd></dl></header>
-  <p class="small">Paid days: <b>${d.paid_days - d.unpaid_leave_days}</b> of ${d.days_in_month}${d.unpaid_leave_days ? ` (${d.unpaid_leave_days} unpaid leave day(s) deducted)` : ''}</p>
-  <div class="grid g2"><div><h3>Earnings</h3><table><tbody>${lines(d.earnings, EL)}<tr><td><b>Gross salary</b></td><td class="num"><b>${rs(d.gross)}</b></td></tr></tbody></table></div>
-  <div><h3>Deductions</h3><table><tbody>${lines(d.deductions, DL) || '<tr><td class="muted">None</td><td></td></tr>'}<tr><td><b>Total deductions</b></td><td class="num"><b>${rs(d.deductions_total)}</b></td></tr></tbody></table>
-  ${d.reimbursements ? `<h3 style="margin-top:14px">Reimbursements</h3><table><tbody><tr><td>Approved claims</td><td class="num">${rs(d.reimbursements)}</td></tr></tbody></table>` : ''}</div></div>
-  <div class="net"><span>Net pay</span><span>${rs(d.net)}</span></div>
-  <p class="small muted" style="margin-top:14px">Paid to ${esc(d.bank || '—')} ${d.iban ? '· ' + esc(d.iban) : ''}. Annualised taxable income ${rs(d.taxable_annualised)} (medical exemption ${rs(d.medical_exempt)}/month). This is a computer-generated payslip.</p></div>`, PORTAL === 'admin' ? 'payroll' : 'payslips');
+  <div class="slip"><header><div><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(S.firmName)}</div><h2 style="margin-top:8px">Salary tax statement — ${esc(t.year.name)}</h2><p class="small muted" style="margin:4px 0 0">${esc(t.year.start_date)} to ${esc(t.year.end_date)}</p></div>
+  <dl style="margin:0;grid-template-columns:auto auto"><dt>Employee</dt><dd><b>${esc(t.name)}</b> (${esc(t.code || '—')})</dd><dt>CNIC</dt><dd>${esc(t.cnic || '—')}</dd><dt>NTN</dt><dd>${esc(t.ntn || '—')}</dd></dl></header>
+  <table><thead><tr><th>Month</th><th class="num">Gross</th><th class="num">Bonus</th><th class="num">Taxable salary</th><th class="num">Tax deducted</th><th class="num">Advance tax adjusted</th></tr></thead><tbody>
+  ${t.lines.map(l => `<tr><td>${esc(l.month)} ${l.status === 'draft' || l.status === 'pending' ? '<span class="pill warn">not approved</span>' : ''}</td><td class="num">${mny(l.gross)}</td><td class="num">${mny(l.bonus)}</td><td class="num">${mny(l.taxable_income)}</td><td class="num">${mny(l.income_tax)}</td><td class="num">${mny(l.tax_adjusted)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No payroll in this tax year.</td></tr>'}</tbody>
+  <tfoot><tr><th>Total</th><th class="num">${mny(tot('gross'))}</th><th class="num">${mny(tot('bonus'))}</th><th class="num">${mny(tot('taxable_income'))}</th><th class="num">${mny(tot('income_tax'))}</th><th class="num">${mny(tot('tax_adjusted'))}</th></tr></tfoot></table>
+  ${t.adjustments.length ? `<h3 style="margin-top:16px">Tax paid elsewhere / previous employer</h3><table><tbody>${t.adjustments.map(a => `<tr><td>${a.kind === 'previous' ? 'Previous employer (taxable salary ' + mny(a.taxable_income) + ')' : 'Advance tax: ' + (ADV_CATS[a.category] || a.category)}</td><td class="small">${esc(a.reference)}</td><td class="num">${mny(a.tax)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <p class="small muted" style="margin-top:12px">Computer-generated statement of salary and tax deducted by the firm.</p></div>`, 'payroll');
 }
 
 /* ================= settings ================= */
@@ -722,17 +887,6 @@ async function vSettings() {
    <label class="chk"><input type="checkbox" name="allowSignup" ${S.allowSignup ? 'checked' : ''}>Allow new joiners to create their own onboarding account</label>
    <div><span class="small muted">Weekly off days (not counted as leave)</span><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label class="chk"><input type="checkbox" name="wk" value="${i}" ${S.weekend.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
    <div class="actions"><span></span><button class="btn">Save</button></div></form>`;
-  if (setTab === 'pay') body = `<form id="pf" class="card grid" style="max-width:720px"><div class="grid g3">
-   <label class="f">Provident fund rate (% of basic)<input type="number" step="0.01" name="pfRate" value="${S.pfRate}"></label>
-   <label class="f">EOBI — employee share per month (Rs)<input type="number" name="eobiEmployee" value="${S.eobiEmployee}"></label>
-   <label class="f">EOBI — employer share per month (Rs)<input type="number" name="eobiEmployer" value="${S.eobiEmployer}"></label>
-   <label class="f">Medical allowance exempt up to (% of basic)<input type="number" name="medicalExemptPct" value="${S.medicalExemptPct}"></label><label class="f">Tax year<input name="taxYear" value="${esc(S.taxYear)}"></label></div>
-   ${!S.eobiEmployee ? '<p class="note">Enter the current EOBI contribution amounts (they are based on the notified minimum wage).</p>' : ''}
-   <div class="sec">Salaried income tax slabs (annual)</div><table><thead><tr><th>Income above (Rs)</th><th>Fixed tax (Rs)</th><th>Rate on excess (%)</th><th></th></tr></thead><tbody id="slabs">
-   ${S.taxSlabs.map(s => `<tr><td><input type="number" value="${s[0]}"></td><td><input type="number" value="${s[1]}"></td><td><input type="number" step="0.01" value="${s[2]}"></td><td><button type="button" class="btn sm ghost" data-rmslab>×</button></td></tr>`).join('')}</tbody></table>
-   <div><button type="button" class="btn sm ghost" id="addslab">+ Add slab</button></div>
-   <p class="small muted">Pre-filled with the FY 2026-27 salaried slabs (Finance Act 2026). Monthly tax = annual tax on (taxable monthly salary × 12) ÷ 12. Use the per-person override for mid-year joiners or other income.</p>
-   <div class="actions"><span></span><button class="btn">Save</button></div></form>`;
   if (setTab === 'users') {
     const users = await api('GET', '/api/users');
     body = `<div class="card scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th></th></tr></thead><tbody>
@@ -744,18 +898,11 @@ async function vSettings() {
     const a = await api('GET', '/api/audit');
     body = `<div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>${a.map(x => `<tr><td class="nowrap small">${fmtT(x.at)}</td><td>${esc(x.user_name)}</td><td>${esc(x.entity)}${x.entity_id ? ' #' + x.entity_id : ''} — ${esc(x.action)}</td><td class="small muted">${esc(x.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  const tabs = [['firm', 'Firm & onboarding'], ['pay', 'Payroll & tax'], ['users', 'Users & roles']]; if (ME.role === 'admin') tabs.push(['audit', 'Audit log']);
+  const tabs = [['firm', 'Firm & onboarding'], ['users', 'Users & roles']]; if (ME.role === 'admin') tabs.push(['audit', 'Audit log']);
   shell(`<div class="head"><h1>Settings</h1></div><div class="tabs" style="margin-bottom:14px;max-width:640px">${tabs.map(([k, t]) => `<button class="${setTab === k ? 'on' : ''}" data-st="${k}">${t}</button>`).join('')}</div>${body}`, 'settings');
   $$('[data-st]').forEach(b => b.onclick = () => { setTab = b.dataset.st; vSettings(); });
   if ($('#sf')) $('#sf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
     S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value) }); toast('Settings saved'); vSettings(); });
-  if ($('#pf')) {
-    $('#addslab').onclick = () => { $('#slabs').insertAdjacentHTML('beforeend', '<tr><td><input type="number"></td><td><input type="number" value="0"></td><td><input type="number" step="0.01"></td><td><button type="button" class="btn sm ghost" data-rmslab>×</button></td></tr>'); };
-    $('#slabs').onclick = e => { if (e.target.matches('[data-rmslab]')) e.target.closest('tr').remove(); };
-    $('#pf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
-      const slabs = [...$('#slabs').rows].map(r => [...r.querySelectorAll('input')].map(i => +i.value || 0)).sort((a, b) => a[0] - b[0]);
-      S = await api('PUT', '/api/settings', { pfRate: +f.pfRate.value, eobiEmployee: +f.eobiEmployee.value, eobiEmployer: +f.eobiEmployer.value, medicalExemptPct: +f.medicalExemptPct.value, taxYear: f.taxYear.value, taxSlabs: slabs }); toast('Payroll settings saved'); vSettings(); });
-  }
   $$('[data-u]').forEach(tr => {
     const id = tr.dataset.u;
     tr.querySelector('[name=role]').onchange = guard(async e => { await api('PUT', '/api/users/' + id, { role: e.target.value }); toast('Role updated'); });

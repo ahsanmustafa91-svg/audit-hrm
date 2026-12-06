@@ -129,3 +129,6 @@ nav.rail .who a.sw{display:block;min-height:0;padding:4px 0;color:#fff;text-deco
 .rep>.btn{margin-top:10px}
 .rcard table th{font-weight:500;color:var(--mute);font-size:13px}
 .rcard h3{color:var(--p)}
+
+.payslip{margin-bottom:18px}
+@media print{.payslip{page-break-after:always;margin:0}.payslip:last-child{page-break-after:auto}}

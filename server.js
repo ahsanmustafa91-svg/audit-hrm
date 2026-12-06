@@ -340,128 +340,9 @@ app.post('/api/leave/requests/:id/cancel', auth(), wrap(async (req, res) => {
   res.json({ ok: 1 });
 }));
 
-/* ---------------- payroll ---------------- */
-const num = v => +v || 0;
-function incomeTax(annual, slabs) {
-  let t = 0;
-  for (const [from, fixed, rate] of slabs) if (annual > from) t = fixed + (annual - from) * rate / 100;
-  return Math.max(0, t);
-}
-async function computeRun(runId, month) {
-  const s = await settings();
-  const [Y, M] = month.split('-').map(Number);
-  const dim = new Date(Y, M, 0).getDate(), first = `${month}-01`, last = `${month}-${String(dim).padStart(2, '0')}`;
-  const rows = (await q(`SELECT s.*, sal.data sal FROM staff s JOIN salary sal ON sal.staff_id=s.id
-    WHERE (s.status NOT IN ('Draft','Left') OR (s.status='Left' AND coalesce(s.data->>'exit_date','') >= $2))
-    AND coalesce(nullif(s.data->>'doj',''),'1900-01-01') <= $1`, [last, first])).rows;
-  await q('DELETE FROM payslips WHERE run_id=$1', [runId]);
-  await q("UPDATE reimbursements SET run_id=NULL WHERE run_id=$1 AND status='Approved'", [runId]);
-  for (const r of rows) {
-    const sal = r.sal, d = r.data;
-    const comp = { basic: num(sal.basic), house_rent: num(sal.house_rent), utilities: num(sal.utilities), medical: num(sal.medical), conveyance: num(sal.conveyance), other_allowance: num(sal.other_allowance) };
-    const full = Object.values(comp).reduce((a, b) => a + b, 0);
-    if (!full) continue;
-    const startDay = d.doj && d.doj > first ? +d.doj.slice(8, 10) : 1;
-    const endDay = d.exit_date && d.exit_date >= first && d.exit_date < last ? +d.exit_date.slice(8, 10) : dim;
-    const paidDays = Math.max(0, endDay - startDay + 1);
-    const ul = (await q(`SELECT lr.from_date, lr.to_date, lr.half_day FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.type_id
-      WHERE lr.staff_id=$1 AND lr.status='Approved' AND NOT lt.paid AND lr.from_date<=$3 AND lr.to_date>=$2`, [r.id, first, last])).rows;
-    let unpaid = 0;
-    for (const l of ul) unpaid += await workDays(ymd(l.from_date) < first ? first : ymd(l.from_date), ymd(l.to_date) > last ? last : ymd(l.to_date), l.half_day);
-    const ratio = Math.max(0, paidDays - unpaid) / dim;
-    const earn = Object.fromEntries(Object.entries(comp).map(([k, v]) => [k, Math.round(v * ratio)]));
-    const gross = Object.values(earn).reduce((a, b) => a + b, 0);
-    const medExempt = Math.min(earn.medical, earn.basic * num(s.medicalExemptPct) / 100);
-    const taxableMonthly = gross - medExempt;
-    const tax = sal.tax_override !== undefined && sal.tax_override !== '' && sal.tax_override !== null
-      ? num(sal.tax_override) : Math.round(incomeTax(taxableMonthly * 12, s.taxSlabs) / 12);
-    const pf = sal.pf ? Math.round(earn.basic * num(s.pfRate) / 100) : 0;
-    const eobi = sal.eobi === false ? 0 : num(s.eobiEmployee);
-    const reimb = (await q("SELECT id, amount FROM reimbursements WHERE staff_id=$1 AND status='Approved' AND (run_id IS NULL OR run_id=$2)", [r.id, runId])).rows;
-    const reimbTotal = reimb.reduce((a, b) => a + num(b.amount), 0);
-    if (reimb.length) await q('UPDATE reimbursements SET run_id=$1 WHERE id = ANY($2)', [runId, reimb.map(x => x.id)]);
-    const deductions = { income_tax: tax, provident_fund: pf, eobi, loan: num(sal.loan), other: num(sal.other_deduction) };
-    const dedTotal = Object.values(deductions).reduce((a, b) => a + b, 0);
-    const net = gross - dedTotal + reimbTotal;
-    const data = {
-      month, code: r.code, name: d.personal?.name, designation: d.designation, section: d.section, cnic: d.personal?.cnic,
-      bank: sal.bank, account_title: sal.account_title, iban: sal.iban, ntn: sal.ntn,
-      days_in_month: dim, paid_days: paidDays, unpaid_leave_days: unpaid, full_gross: full,
-      earnings: earn, gross, medical_exempt: Math.round(medExempt), taxable_annualised: Math.round(taxableMonthly * 12),
-      deductions, deductions_total: dedTotal, reimbursements: reimbTotal, net,
-      employer: { provident_fund: pf, eobi: sal.eobi === false ? 0 : num(s.eobiEmployer) },
-    };
-    await q('INSERT INTO payslips(run_id,staff_id,data,net) VALUES($1,$2,$3,$4)', [runId, r.id, JSON.stringify(data), net]);
-  }
-}
-app.get('/api/salary', auth('hr'), wrap(async (req, res) => {
-  res.json((await q(`SELECT s.id staff_id, s.code, s.status, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->'bank' bank_info, sal.data
-    FROM staff s LEFT JOIN salary sal ON sal.staff_id=s.id WHERE s.status<>'Draft' ORDER BY s.code NULLS LAST`)).rows);
-}));
-app.put('/api/salary/:staffId', auth('hr'), wrap(async (req, res) => {
-  await q('INSERT INTO salary(staff_id,data) VALUES($1,$2) ON CONFLICT(staff_id) DO UPDATE SET data=$2, updated_at=now()', [req.params.staffId, JSON.stringify(req.body || {})]);
-  await log(req.user, 'staff', +req.params.staffId, 'salary structure updated');
-  res.json({ ok: 1 });
-}));
-app.get('/api/payroll/runs', auth('hr'), wrap(async (req, res) => {
-  res.json((await q(`SELECT r.*, count(p.id)::int staff, coalesce(sum(p.net),0)::float total FROM payroll_runs r LEFT JOIN payslips p ON p.run_id=r.id
-    GROUP BY r.id ORDER BY r.month DESC`)).rows);
-}));
-app.post('/api/payroll/runs', auth('hr'), wrap(async (req, res) => {
-  const month = String(req.body.month || '');
-  if (!/^\d{4}-\d{2}$/.test(month)) return bad(res, 'Choose a month');
-  let run = (await q('SELECT * FROM payroll_runs WHERE month=$1', [month])).rows[0];
-  if (run && run.status === 'Finalized') return bad(res, 'Payroll for ' + month + ' is already finalized');
-  if (!run) run = (await q('INSERT INTO payroll_runs(month,created_by) VALUES($1,$2) RETURNING *', [month, req.user.id])).rows[0];
-  await computeRun(run.id, month);
-  await log(req.user, 'payroll', run.id, 'calculated', month);
-  res.json({ id: run.id });
-}));
-app.get('/api/payroll/runs/:id', auth('hr'), wrap(async (req, res) => {
-  const run = (await q('SELECT * FROM payroll_runs WHERE id=$1', [req.params.id])).rows[0];
-  if (!run) return bad(res, 'Not found', 404);
-  const slips = (await q('SELECT id, staff_id, data, net::float FROM payslips WHERE run_id=$1 ORDER BY data->>\'code\'', [run.id])).rows;
-  res.json({ ...run, slips });
-}));
-app.post('/api/payroll/runs/:id/finalize', auth('hr'), wrap(async (req, res) => {
-  const run = (await q('SELECT * FROM payroll_runs WHERE id=$1', [req.params.id])).rows[0];
-  if (!run || run.status !== 'Draft') return bad(res, 'Only a draft run can be finalized');
-  await q("UPDATE payroll_runs SET status='Finalized', finalized_at=now() WHERE id=$1", [run.id]);
-  await q("UPDATE reimbursements SET status='Paid' WHERE run_id=$1 AND status='Approved'", [run.id]);
-  await log(req.user, 'payroll', run.id, 'finalized', run.month);
-  res.json({ ok: 1 });
-}));
-app.delete('/api/payroll/runs/:id', auth('hr'), wrap(async (req, res) => {
-  const run = (await q('SELECT * FROM payroll_runs WHERE id=$1', [req.params.id])).rows[0];
-  if (!run || run.status !== 'Draft') return bad(res, 'Only a draft run can be deleted');
-  await q('UPDATE reimbursements SET run_id=NULL WHERE run_id=$1', [run.id]);
-  await q('DELETE FROM payroll_runs WHERE id=$1', [run.id]);
-  await log(req.user, 'payroll', run.id, 'draft deleted', run.month);
-  res.json({ ok: 1 });
-}));
-const EARN_KEYS = ['basic', 'house_rent', 'utilities', 'medical', 'conveyance', 'other_allowance'], DED_KEYS = ['income_tax', 'provident_fund', 'eobi', 'loan', 'other'];
+/* ---------------- payroll (pk-accounting rules, see payroll.js) ---------------- */
+const payroll = require('./payroll')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-app.get('/api/payroll/runs/:id/:kind.csv', auth('hr'), wrap(async (req, res) => {
-  const run = (await q('SELECT * FROM payroll_runs WHERE id=$1', [req.params.id])).rows[0];
-  if (!run) return bad(res, 'Not found', 404);
-  const slips = (await q("SELECT data, net FROM payslips WHERE run_id=$1 ORDER BY data->>'code'", [run.id])).rows.map(r => r.data);
-  let rows;
-  if (req.params.kind === 'bank') rows = [['Staff code', 'Name', 'Bank', 'Account title', 'IBAN', 'Net pay'], ...slips.map(d => [d.code, d.name, d.bank, d.account_title, d.iban, d.net])];
-  else rows = [['Staff code', 'Name', 'Section', 'Paid days', 'Unpaid leave', 'Basic', 'House rent', 'Utilities', 'Medical', 'Conveyance', 'Other allow.', 'Gross', 'Income tax', 'PF', 'EOBI', 'Loan', 'Other ded.', 'Reimbursements', 'Net pay', 'Employer PF', 'Employer EOBI'],
-    ...slips.map(d => [d.code, d.name, d.section, d.paid_days, d.unpaid_leave_days, ...EARN_KEYS.map(k => d.earnings[k]), d.gross, ...DED_KEYS.map(k => d.deductions[k]), d.reimbursements, d.net, d.employer.provident_fund, d.employer.eobi])];
-  res.set({ 'Content-Type': 'text/csv', 'Content-Disposition': `attachment; filename="payroll-${run.month}-${req.params.kind}.csv"` });
-  res.send(rows.map(r => r.map(csvCell).join(',')).join('\r\n'));
-}));
-app.get('/api/payslips/mine', auth(), wrap(async (req, res) => {
-  res.json((await q(`SELECT p.id, r.month, p.net::float FROM payslips p JOIN payroll_runs r ON r.id=p.run_id
-    WHERE p.staff_id=$1 AND r.status='Finalized' ORDER BY r.month DESC`, [req.user.staff_id])).rows);
-}));
-app.get('/api/payslips/:id', auth(), wrap(async (req, res) => {
-  const p = (await q('SELECT p.*, r.status run_status FROM payslips p JOIN payroll_runs r ON r.id=p.run_id WHERE p.id=$1', [req.params.id])).rows[0];
-  if (!p) return bad(res, 'Not found', 404);
-  if (!isHR(req.user) && !(p.staff_id === req.user.staff_id && p.run_status === 'Finalized')) return bad(res, 'Not allowed', 403);
-  res.json({ id: p.id, status: p.run_status, ...p.data, firm: (await settings()).firmName });
-}));
 
 /* ---------------- reimbursements ---------------- */
 app.get('/api/reimb', auth(), wrap(async (req, res) => {
@@ -470,8 +351,8 @@ app.get('/api/reimb', auth(), wrap(async (req, res) => {
   if (scope === 'all' && isHR(u)) { where = 'true'; p = []; }
   else if (scope === 'team') { where = 'r.staff_id = ANY($1)'; p = [await teamIds(u)]; }
   res.json((await q(`SELECT r.*, to_char(expense_date,'YYYY-MM-DD') date, r.amount::float amount, s.code, s.data->'personal'->>'name' staff_name,
-    f.name receipt_name, pr.month paid_month FROM reimbursements r JOIN staff s ON s.id=r.staff_id LEFT JOIN files f ON f.id=r.receipt_file_id
-    LEFT JOIN payroll_runs pr ON pr.id=r.run_id WHERE ${where} ORDER BY r.created_at DESC LIMIT 500`, p)).rows);
+    f.name receipt_name, to_char(pr.month,'YYYY-MM') paid_month FROM reimbursements r JOIN staff s ON s.id=r.staff_id LEFT JOIN files f ON f.id=r.receipt_file_id
+    LEFT JOIN pay_runs pr ON pr.id=r.run_id WHERE ${where} ORDER BY r.created_at DESC LIMIT 500`, p)).rows);
 }));
 app.post('/api/reimb', auth(), upload.single('receipt'), wrap(async (req, res) => {
   const u = req.user; if (!u.staff_id) return bad(res, 'Your login is not linked to a staff record');
@@ -524,7 +405,7 @@ app.get('/api/dashboard', auth(), wrap(async (req, res) => {
     out.claimsPending = (await q("SELECT count(*)::int n FROM reimbursements WHERE status IN ('Submitted','Manager approved')")).rows[0].n;
     out.onLeaveToday = (await q(`SELECT s.data->'personal'->>'name' name, lt.name type FROM leave_requests lr JOIN staff s ON s.id=lr.staff_id JOIN leave_types lt ON lt.id=lr.type_id
       WHERE lr.status='Approved' AND current_date BETWEEN from_date AND to_date`)).rows;
-    out.lastRun = (await q('SELECT month,status FROM payroll_runs ORDER BY month DESC LIMIT 1')).rows[0] || null;
+    out.lastRun = (await q("SELECT to_char(month,'YYYY-MM') AS month, status FROM pay_runs ORDER BY month DESC LIMIT 1")).rows[0] || null;
     out.bySection = (await q("SELECT coalesce(data->>'section','Unassigned') section, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC")).rows;
   }
   if (u.role === 'manager') {
@@ -547,5 +428,12 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-init(bcrypt).then(() => app.listen(PORT, () => console.log('HRM listening on ' + PORT)))
+init(bcrypt).then(async () => {
+  if ((await q("SELECT to_regclass('payroll_runs') t")).rows[0].t) {
+    await q('UPDATE reimbursements SET run_id=NULL WHERE run_id IS NOT NULL');
+    await q('DROP TABLE IF EXISTS payslips; DROP TABLE IF EXISTS payroll_runs;');
+    console.log('Old payroll tables replaced by the new payroll module');
+  }
+  await payroll.init();
+}).then(() => app.listen(PORT, () => console.log('HRM listening on ' + PORT)))
   .catch(e => { console.error('Startup failed', e); process.exit(1); });
