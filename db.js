@@ -1,10 +1,13 @@
 const { Pool } = require('pg');
 
+// Optional: keep all HRM tables in their own schema (e.g. when sharing a database with another app)
+const SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/.test(process.env.PGSCHEMA || '') ? process.env.PGSCHEMA : null;
 const url = process.env.DATABASE_URL || 'postgres://localhost/hrm';
 const pool = new Pool({
   connectionString: url,
   ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : false,
   max: 5,
+  ...(SCHEMA_NAME ? { options: `-c search_path=${SCHEMA_NAME}` } : {}),
 });
 
 const q = (text, params) => pool.query(text, params);
@@ -74,6 +77,7 @@ const DEFAULT_LEAVE = [
 ];
 
 async function init(bcrypt) {
+  if (SCHEMA_NAME) await q(`CREATE SCHEMA IF NOT EXISTS ${SCHEMA_NAME}`);
   await q(SCHEMA);
   const s = await q('SELECT key FROM settings');
   const have = new Set(s.rows.map(r => r.key));

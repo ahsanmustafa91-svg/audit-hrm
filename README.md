@@ -17,7 +17,7 @@ A full-stack HRM for an audit firm: Node.js (Express) and PostgreSQL, with a pla
 npm install
 DATABASE_URL=postgres://user:pass@localhost/hrm ADMIN_EMAIL=you@firm.com ADMIN_PASSWORD='StrongPass1' node server.js
 ```
-The tables are created automatically on first start. The admin must change the password at first sign-in.
+The tables are created automatically on first start. Set `PGSCHEMA=hrm` to keep every HRM table in its own schema when sharing a database with another app. The admin must change the password at first sign-in.
 
 ## Deploy on Render
 `render.yaml` defines a web service and a PostgreSQL database. In Render, go to New → Blueprint, pick this repo, and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
