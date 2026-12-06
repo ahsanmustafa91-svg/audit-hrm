@@ -77,7 +77,7 @@ const DEFAULT_SETTINGS = {
 
 const DEFAULT_LEAVE = [
   ['Annual leave', 14, true, null], ['Casual leave', 10, true, null], ['Sick leave', 8, true, null],
-  ['Exam / study leave', 20, true, 'trainee'], ['Maternity leave', 90, true, null], ['Unpaid leave', 0, false, null],
+  ['Exam / study leave', 20, true, 'ca_trainee,acca'], ['Maternity leave', 90, true, null], ['Unpaid leave', 0, false, null],
 ];
 
 async function init(bcrypt) {

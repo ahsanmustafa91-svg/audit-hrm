@@ -156,3 +156,13 @@ nav.rail .who a.sw{display:block;min-height:0;padding:4px 0;color:#fff;text-deco
 .mhead{display:none;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--p);color:#fff;position:sticky;top:0;z-index:15}
 .mhead .mark{font-size:16px}.mhead button,.mhead a{background:none;border:0;color:#fff;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;margin-left:10px}
 .head .tabs{flex:none}.head .tabs button{padding:0 14px}
+/* registration types */
+.regtypes{display:grid;gap:10px}
+.regtype{display:flex;flex-direction:column;gap:4px;text-align:left;border:2px solid var(--line);border-radius:12px;background:#fff;padding:14px 16px;cursor:pointer;font:inherit}
+.regtype:hover,.regtype:focus-visible{border-color:var(--p);background:var(--p3)}
+.regtype b{font-family:"Inter Tight";font-size:17px;color:var(--p)}
+.regtype ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--mute)}
+.card.study{display:flex;flex-direction:column}
+.rcard table th{width:38%}
+.card.study .pill{flex:none;align-self:flex-start}
+@media(max-width:1360px){.p-emp nav.rail .who span{display:none}}

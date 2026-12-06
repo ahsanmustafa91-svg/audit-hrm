@@ -17,19 +17,19 @@ const PEOPLE = [
   [['Usman Tariq', 'Tariq Mehmood', 'Male', 'External Audit', 'Audit Manager', 'manager', 'employee', 350000, '2022-03-01'],
    ['Hira Aslam', 'Aslam Pervez', 'Female', 'External Audit', 'Audit Senior', 'employee', 'employee', 220000, '2023-08-01'],
    ['Bilal Khan', 'Javed Khan', 'Male', 'External Audit', 'Audit Associate', 'employee', 'employee', 140000, '2024-09-02'],
-   ['Zainab Ali', 'Ali Raza', 'Female', 'External Audit', 'Trainee (CA articles)', 'employee', 'trainee', 45000, '2025-02-03'],
+   ['Zainab Ali', 'Ali Raza', 'Female', 'External Audit', 'Trainee (CA articles)', 'employee', 'ca_trainee', 45000, '2025-02-03'],
    ['Ahmed Raza', 'Raza Hussain', 'Male', 'Internal Audit', 'Internal Audit Senior', 'employee', 'employee', 210000, '2023-11-01'],
    ['Mariam Siddiqui', 'Anwar Siddiqui', 'Female', 'Advisory', 'Advisory Associate', 'employee', 'employee', 150000, '2024-06-03']],
   [['Fahad Iqbal', 'Iqbal Ahmed', 'Male', 'External Audit', 'Audit Manager', 'manager', 'employee', 360000, '2021-07-01'],
    ['Ayesha Noor', 'Noor Muhammad', 'Female', 'External Audit', 'Audit Senior', 'employee', 'employee', 230000, '2023-01-02'],
    ['Omer Shaikh', 'Shakeel Shaikh', 'Male', 'External Audit', 'Audit Associate', 'employee', 'employee', 135000, '2025-01-06'],
-   ['Hamza Javed', 'Javed Akhtar', 'Male', 'External Audit', 'Trainee (ACCA)', 'employee', 'trainee', 40000, '2025-08-04'],
+   ['Hamza Javed', 'Javed Akhtar', 'Male', 'External Audit', 'Trainee (ACCA)', 'employee', 'acca', 40000, '2025-08-04'],
    ['Sara Hashmi', 'Kashif Hashmi', 'Female', 'Internal Audit', 'Internal Audit Associate', 'employee', 'employee', 145000, '2024-04-01'],
    ['Danish Malik', 'Sohail Malik', 'Male', 'Advisory', 'Advisory Senior', 'employee', 'employee', 240000, '2022-10-03']],
   [['Rabia Anwar', 'Anwar Ul Haq', 'Female', 'Advisory', 'Advisory Manager', 'manager', 'employee', 380000, '2021-01-04'],
    ['Ali Hassan', 'Hassan Askari', 'Male', 'External Audit', 'Audit Senior', 'employee', 'employee', 215000, '2023-05-02'],
    ['Kiran Baig', 'Mirza Baig', 'Female', 'External Audit', 'Audit Associate', 'employee', 'employee', 130000, '2024-11-04'],
-   ['Talha Yousuf', 'Muhammad Yousuf', 'Male', 'Internal Audit', 'Trainee (CA articles)', 'employee', 'trainee', 42000, '2025-03-03'],
+   ['Talha Yousuf', 'Muhammad Yousuf', 'Male', 'Internal Audit', 'Trainee (CA articles)', 'employee', 'ca_trainee', 42000, '2025-03-03'],
    ['Fatima Zahid', 'Zahid Hussain', 'Female', 'Internal Audit', 'Internal Audit Senior', 'employee', 'employee', 205000, '2023-09-04'],
    ['Saad Qureshi', 'Naveed Qureshi', 'Male', 'Advisory', 'Advisory Associate', 'employee', 'employee', 155000, '2024-02-05']],
 ];
@@ -57,6 +57,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     await q("DELETE FROM staff WHERE data->>'demo'='true'");
     await q('DELETE FROM clients WHERE demo');
     await q('DELETE FROM partners WHERE demo');
+    await q('DELETE FROM study_docs WHERE demo');
     await log(req.user, 'demo', null, 'demo data removed');
     res.json({ ok: 1 });
   }));
@@ -98,6 +99,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     // HR officer
     await q("INSERT INTO users(email, pass_hash, role, name) VALUES($1,$2,'hr','Sana Khalid (HR Officer)') ON CONFLICT(email) DO NOTHING", ['hr@' + DOMAIN, hash]);
+    await q("INSERT INTO users(email, pass_hash, role, name) VALUES($1,$2,'hrmanager','Asma Javed (HR Manager)') ON CONFLICT(email) DO NOTHING", ['hr.manager@' + DOMAIN, hash]);
 
     // staff
     const people = []; const codeSeq = {};
@@ -116,11 +118,12 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
           manager_id: managerUser, personal: { name, father, gender, dob: `${1980 + Math.floor(R() * 22)}-0${1 + Math.floor(R() * 9)}-1${Math.floor(R() * 9)}`, cnic, mobile: `03${Math.floor(R() * 5)}${Math.floor(R() * 10)}-${Math.floor(1e6 + R() * 8.99e6)}`, email: `${first}.${last}@example.com`, nationality: 'Pakistani', marital: pick(['Single', 'Married']), address: pick(['Gulshan-e-Iqbal', 'PECHS', 'DHA Phase 5', 'North Nazimabad', 'Clifton Block 2', 'Bahadurabad']) + ', Karachi' },
           nok: { name: father, relation: 'Father', mobile: `0300-${Math.floor(1e6 + R() * 8.99e6)}` },
           education: [{ degree: deg, institute: inst, year: String(+doj.slice(0, 4) - 1 - Math.floor(R() * 4)), grade: (2.8 + R() * 1.1).toFixed(2) + ' CGPA' }],
-          quals: cat === 'trainee' ? [{ body: desig.includes('ACCA') ? 'ACCA' : 'ICAP (CA)', status: 'Student — papers in progress', regno: String(Math.floor(1e6 + R() * 8e6)) }] : role === 'manager' || desig.includes('Senior') ? [{ body: pick(['ICAP (CA)', 'ACCA', 'CIA (IIA)']), status: 'Member / qualified', regno: String(Math.floor(1e4 + R() * 8e4)) }] : [],
+          quals: cat !== 'employee' ? [{ body: cat === 'acca' ? 'ACCA' : 'ICAP (CA)', status: 'Student — papers in progress', regno: String(Math.floor(1e6 + R() * 8e6)) }] : role === 'manager' || desig.includes('Senior') ? [{ body: pick(['ICAP (CA)', 'ACCA', 'CIA (IIA)']), status: 'Member / qualified', regno: String(Math.floor(1e4 + R() * 8e4)) }] : [],
           employment: [], references: [{ name: 'Mr. Rehan Ahmed', designation: 'Former supervisor', phone: '0321-0000000' }, {}],
           bank: { name: pick(['HBL', 'Meezan Bank', 'MCB Bank', 'UBL', 'Bank Alfalah']), title: name, iban: `PK${10 + Math.floor(R() * 89)}DEMO${String(Math.floor(R() * 1e16)).padStart(16, '0')}` },
           gis: { name: father, relation: 'Father' }, decl: { truth: 1, evc: 1, sign: name, date: doj },
-          contract: { status: cat === 'trainee' ? 'Trainee (articles)' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
+          prof: cat === 'ca_trainee' ? { icap_crn: 'CRN' + String(Math.floor(1e5 + R() * 8e5)) } : cat === 'acca' ? { acca_no: String(Math.floor(2e6 + R() * 7e6)) } : {},
+          contract: { status: cat !== 'employee' ? 'Trainee (articles)' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
           forms: { app: { r: 1 }, src: { r: 1 }, evc: { r: 1 }, gis: { r: 1 } },
           policies: { manual: { shared: 1, ack: 1, date: doj }, coc: { shared: 1, ack: 1, date: doj }, ind: { shared: 1, ack: 1, date: doj }, aup: { shared: 1, ack: 1, date: doj }, hr: { shared: 1, ack: 1, date: doj }, har: { shared: 1, ack: 1, date: doj } },
           it: cat === 'employee' ? { email: `${first}.${last}@firm.com.pk`, status: 'Created' } : {},
@@ -129,7 +132,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
         const sid = (await q("INSERT INTO staff(code, status, category, data) VALUES($1,'Completed',$2,$3) RETURNING id", [code, cat, JSON.stringify(data)])).rows[0].id;
         const uid = (await q('INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [email, hash, role, name, sid])).rows[0].id;
         if (role === 'manager') managerUser = uid;
-        for (const [kind, f, mime] of [['photo', PNG, 'image/png'], ['photo', PNG, 'image/png'], ['cnic_front', PNG, 'image/png'], ['cnic_back', PNG, 'image/png'], ['academic', PDF, 'application/pdf'], ['professional', PDF, 'application/pdf']])
+        for (const [kind, f, mime] of [['photo', PNG, 'image/png'], ['photo', PNG, 'image/png'], ['cnic_front', PNG, 'image/png'], ['cnic_back', PNG, 'image/png'], ['academic', PDF, 'application/pdf'], ['professional', PDF, 'application/pdf'], ...(cat !== 'employee' ? [['prof_reg', PDF, 'application/pdf']] : [])])
           await q('INSERT INTO files(staff_id, kind, name, mime, size, bytes) VALUES($1,$2,$3,$4,$5,$6)', [sid, kind, `${kind}-demo.${mime === 'image/png' ? 'png' : 'pdf'}`, mime, f.length, f]);
         const rv = (await q("INSERT INTO salary_revisions(staff_id, effective_from, reason) VALUES($1,$2,'On joining (demo)') RETURNING id", [sid, doj.slice(0, 7) + '-01'])).rows[0].id;
         for (const [item, amt] of split(gross)) await q('INSERT INTO salary_lines(revision_id, pay_item_id, amount) VALUES($1,$2,$3)', [rv, item, amt]);
@@ -139,10 +142,30 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     const P_ = (pi, k) => people.find(p => p.pi === pi && p.k === k);
 
-    // joiners: one invited (draft), one submitted
-    const j1 = (await q("INSERT INTO staff(status, category, data) VALUES('Draft','employee',$1) RETURNING id", [JSON.stringify({ demo: true, doj: today, partner_id: partners[1].id, subsection_id: partners[1].subs['External Audit'], section: `${partners[1].name} › External Audit`, designation: 'Audit Associate', personal: { name: 'Noman Akhtar', email: 'noman.akhtar@example.com', nationality: 'Pakistani' }, contract: { status: 'Probation', start: today } })])).rows[0].id;
+    // joiners: one still filling the form (employee), one submitted and waiting for the HR Manager (CA trainee)
+    const j1 = (await q("INSERT INTO staff(status, category, data) VALUES('Draft','employee',$1) RETURNING id", [JSON.stringify({ demo: true, doj: today, designation: 'Audit Associate', personal: { name: 'Noman Akhtar', email: 'noman.akhtar@example.com', nationality: 'Pakistani' }, prof: {}, contract: { status: 'Probation', start: today } })])).rows[0].id;
     await q("INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,'joiner','Noman Akhtar',$3)", ['noman.akhtar@' + DOMAIN, hash, j1]);
-    await q("INSERT INTO staff(status, category, data) VALUES('Submitted','trainee',$1)", [JSON.stringify({ demo: true, doj: today, partner_id: partners[0].id, subsection_id: partners[0].subs['External Audit'], section: `${partners[0].name} › External Audit`, designation: 'Trainee (CA articles)', personal: { name: 'Areeba Shah', father: 'Imtiaz Shah', dob: '2003-05-14', cnic: '41304-5566778-2', mobile: '0312-4455667', address: 'Latifabad, Hyderabad', nationality: 'Pakistani' }, nok: { name: 'Imtiaz Shah', relation: 'Father', mobile: '0300-3344556' }, education: [{ degree: 'Intermediate (Commerce)', institute: 'Govt. College of Commerce, Hyderabad', year: '2022' }], bank: { name: 'HBL', title: 'Areeba Shah', iban: 'PK36HABB0000001234567890' }, gis: { name: 'Imtiaz Shah', relation: 'Father' }, decl: { truth: 1, evc: 1, sign: 'Areeba Shah', date: today }, contract: { status: 'Trainee (articles)' } })]);
+    const j2 = (await q("INSERT INTO staff(status, category, data) VALUES('Submitted','ca_trainee',$1) RETURNING id", [JSON.stringify({ demo: true, doj: today, designation: 'Trainee (CA articles)', submitted_at: new Date().toISOString(),
+      personal: { name: 'Areeba Shah', father: 'Imtiaz Shah', dob: '2003-05-14', cnic: '41304-5566778-2', gender: 'Female', marital: 'Single', mobile: '0312-4455667', email: 'areeba.shah@example.com', address: 'Latifabad, Hyderabad', nationality: 'Pakistani' },
+      prof: { icap_crn: 'CRN781245' }, nok: { name: 'Imtiaz Shah', relation: 'Father', mobile: '0300-3344556' },
+      education: [{ degree: 'Intermediate (Commerce)', institute: 'Govt. College of Commerce, Hyderabad', year: '2022', grade: 'A grade' }, { degree: 'CA Foundation (CAF)', institute: 'ICAP', year: '2025', grade: 'Passed' }],
+      quals: [{ body: 'ICAP (CA)', status: 'Student — papers in progress', regno: 'CRN781245', papers: 'CAF 1–8' }], employment: [],
+      references: [{ name: 'Prof. Rashid Memon', designation: 'Lecturer, Govt. College of Commerce', phone: '0333-1112223' }, { name: 'Mr. Faraz Ali', designation: 'Manager, Hyderabad Chamber', phone: '0300-7778889' }],
+      bank: { name: 'HBL', title: 'Areeba Shah', iban: 'PK36HABB0000001234567890' }, gis: { name: 'Imtiaz Shah', relation: 'Father' }, decl: { truth: 1, evc: 1, sign: 'Areeba Shah', date: today },
+      contract: { status: 'Trainee (articles)', start: today }, forms: {}, policies: {}, it: {} })])).rows[0].id;
+    await q("INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,'joiner','Areeba Shah',$3)", ['areeba.shah@' + DOMAIN, hash, j2]);
+    for (const [kind, f, mime] of [['photo', PNG, 'image/png'], ['photo', PNG, 'image/png'], ['cnic_front', PNG, 'image/png'], ['cnic_back', PNG, 'image/png'], ['academic', PDF, 'application/pdf'], ['prof_reg', PDF, 'application/pdf']])
+      await q('INSERT INTO files(staff_id, kind, name, mime, size, bytes) VALUES($1,$2,$3,$4,$5,$6)', [j2, kind, `${kind}-demo.${mime === 'image/png' ? 'png' : 'pdf'}`, mime, f.length, f]);
+
+    // study pack
+    for (const [title, kind, desc, aud] of [
+      ['ICAP training regulations — trainee guide', 'Guide', 'How articleship works: training hours, logbook, secondments and transfers.', ['ca_trainee']],
+      ['Articleship leave and exam leave policy', 'Policy', 'Leave entitlement for CA trainees, exam leave and how to apply.', ['ca_trainee']],
+      ['ACCA exam support policy', 'Policy', 'Study leave, exam fee support and practical experience requirements (PER).', ['acca']],
+      ['Audit manual — trainee edition', 'Study material', 'The firm\'s audit approach, working-paper standards and sign-off rules.', ['ca_trainee', 'acca']],
+      ['Working-paper templates', 'Form / template', 'Lead schedule, bank confirmation and stock count templates.', ['ca_trainee', 'acca', 'employee']],
+      ['Code of conduct & independence', 'Policy', 'Ethics, confidentiality and independence rules for everyone at the firm.', ['ca_trainee', 'acca', 'employee']]])
+      await q('INSERT INTO study_docs(title, kind, description, audience, file_name, mime, size, bytes, demo, uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9)', [title + ' (demo)', kind, desc, aud, title.replace(/[^a-z0-9]+/gi, '-') + '.pdf', 'application/pdf', PDF.length, PDF, req.user.id]);
 
     // clients, sites, deployments
     const sites = [];
@@ -230,6 +253,6 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     await log(req.user, 'demo', null, 'demo data loaded', `${people.length} staff, ${CLIENTS.length} clients, ${days.length} working days of attendance`);
     res.json({ staff: people.length, clients: CLIENTS.length, days: days.length, password: DEMO_PASSWORD,
-      logins: people.filter(p => p.k <= 1).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Noman Akhtar (new joiner)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
+      logins: people.filter(p => p.k <= 1).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Asma Javed (HR Manager — approves forms)', email: 'hr.manager@' + DOMAIN, role: 'hrmanager' }, { name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Areeba Shah (CA trainee — form waiting for approval)', email: 'areeba.shah@' + DOMAIN, role: 'joiner' }, { name: 'Noman Akhtar (new joiner — still filling)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
   }));
 };

@@ -23,7 +23,13 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 /* ---------------- helpers ---------------- */
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const isHR = u => u && (u.role === 'admin' || u.role === 'hr');
+const isHR = u => u && ['admin', 'hrmanager', 'hr'].includes(u.role);
+const canApprove = u => u && ['admin', 'hrmanager'].includes(u.role);
+const REG_TYPES = {
+  ca_trainee: { name: 'CA Trainee', number: 'icap_crn', numberLabel: 'ICAP CRN (registration number)' },
+  acca: { name: 'ACCA Trainee', number: 'acca_no', numberLabel: 'ACCA registration number' },
+  employee: { name: 'Employee', number: null },
+};
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 async function settings() {
   const r = await q('SELECT key,value FROM settings');
@@ -45,7 +51,7 @@ const auth = (...roles) => wrap(async (req, res, next) => {
   const r = await q('SELECT * FROM users WHERE id=$1 AND active', [uid]);
   if (!r.rows[0]) return bad(res, 'Please sign in', 401);
   req.user = r.rows[0];
-  if (roles.length && !roles.includes(req.user.role) && !(roles.includes('hr') && req.user.role === 'admin'))
+  if (roles.length && !roles.includes(req.user.role) && !(roles.includes('hr') && ['admin', 'hrmanager'].includes(req.user.role)) && !(roles.includes('hrmanager') && req.user.role === 'admin'))
     return bad(res, 'Not allowed', 403);
   next();
 });
@@ -97,9 +103,15 @@ app.post('/api/register', wrap(async (req, res) => {
   const name = String(req.body.name || '').trim(), email = String(req.body.email || '').trim().toLowerCase(), pass = String(req.body.password || '');
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || pass.length < 8) return bad(res, 'Enter your name, a valid email and a password of at least 8 characters');
   if ((await q('SELECT 1 FROM users WHERE lower(email)=$1', [email])).rows[0]) return bad(res, 'An account with this email already exists');
+  const type = REG_TYPES[req.body.category] ? req.body.category : null;
+  if (!type) return bad(res, 'Choose how you are joining: CA Trainee, ACCA Trainee or Employee');
+  const regNo = String(req.body.reg_no || '').trim().toUpperCase();
+  if (REG_TYPES[type].number && !/^[A-Z0-9\-\/]{4,20}$/.test(regNo)) return bad(res, `Enter your ${REG_TYPES[type].numberLabel}`);
+  if (regNo && (await q("SELECT 1 FROM staff WHERE data->'prof'->>$1 = $2", [REG_TYPES[type].number, regNo])).rows[0]) return bad(res, 'Someone has already registered with this registration number. Please contact HR.');
   const today = new Date().toISOString().slice(0, 10);
-  const st = await q('INSERT INTO staff(category,status,data) VALUES($1,$2,$3) RETURNING id', ['employee', 'Draft',
-    JSON.stringify({ doj: today, personal: { name, email }, nok: {}, contract: { status: 'Probation', start: today }, forms: {}, policies: {}, it: {} })]);
+  const prof = REG_TYPES[type].number ? { [REG_TYPES[type].number]: regNo } : {};
+  const st = await q('INSERT INTO staff(category,status,data) VALUES($1,$2,$3) RETURNING id', [type, 'Draft',
+    JSON.stringify({ doj: today, personal: { name, email }, prof, nok: {}, contract: { status: type === 'employee' ? 'Probation' : 'Trainee (articles)', start: today }, forms: {}, policies: {}, it: {} })]);
   const u = (await q('INSERT INTO users(email,pass_hash,role,name,staff_id) VALUES($1,$2,$3,$4,$5) RETURNING *',
     [email, await bcrypt.hash(pass, 10), 'joiner', name, st.rows[0].id])).rows[0];
   await log(u, 'staff', st.rows[0].id, 'joiner registered');
@@ -120,7 +132,8 @@ app.get('/api/users', auth('hr', 'manager'), wrap(async (req, res) => {
 }));
 app.put('/api/users/:id', auth('hr'), wrap(async (req, res) => {
   const { role, active } = req.body;
-  if (role && !['admin', 'hr', 'manager', 'employee', 'joiner'].includes(role)) return bad(res, 'Unknown role');
+  if (role && !['admin', 'hrmanager', 'hr', 'manager', 'employee', 'joiner'].includes(role)) return bad(res, 'Unknown role');
+  if (role === 'hrmanager' && !canApprove(req.user)) return bad(res, 'Only an admin or HR Manager can make HR Managers', 403);
   if (role === 'admin' && req.user.role !== 'admin') return bad(res, 'Only an admin can create admins', 403);
   await q('UPDATE users SET role=COALESCE($1,role), active=COALESCE($2,active) WHERE id=$3', [role || null, active ?? null, req.params.id]);
   await log(req.user, 'user', +req.params.id, 'updated', JSON.stringify(req.body));
@@ -169,8 +182,9 @@ app.put('/api/staff/:id', auth(), wrap(async (req, res) => {
   let st = cur.status;
   if (isHR(u) && status) st = status;
   if (!isHR(u) && status === 'Submitted') st = 'Submitted';
-  if (!isHR(u)) { data.code = undefined; data.policies = cur.data.policies; data.it = cur.data.it; data.manager_id = cur.data.manager_id; }
-  await q('UPDATE staff SET category=$1,status=$2,data=$3,updated_at=now() WHERE id=$4', [category || cur.category, st, JSON.stringify(data), id]);
+  if (!isHR(u)) { data.code = undefined; data.policies = cur.data.policies; data.it = cur.data.it; data.manager_id = cur.data.manager_id; data.review = cur.data.review; data.partner_id = data.partner_id ?? cur.data.partner_id; }
+  if (!isHR(u) && st === 'Submitted') data.submitted_at = new Date().toISOString();
+  await q('UPDATE staff SET category=$1,status=$2,data=$3,updated_at=now() WHERE id=$4', [(isHR(u) && category) || cur.category, st, JSON.stringify(data), id]);
   const changes = Object.keys(data).filter(k => JSON.stringify(data[k]) !== JSON.stringify(cur.data[k]));
   if (st !== cur.status || changes.length || category !== cur.category) await log(u, 'staff', id, st !== cur.status ? 'status → ' + st : 'record updated', changes.join(', '));
   if (data.personal?.name) await q('UPDATE users SET name=$1 WHERE staff_id=$2', [data.personal.name, id]);
@@ -182,13 +196,14 @@ app.delete('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
   await log(req.user, 'staff', +req.params.id, 'record deleted');
   res.json({ ok: 1 });
 }));
-app.post('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => {
+async function allotCode(staffId, manual, user) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN'); await c.query('SELECT pg_advisory_xact_lock(4242)');
-    const r = (await c.query('SELECT * FROM staff WHERE id=$1', [req.params.id])).rows[0];
+    const r = (await c.query('SELECT * FROM staff WHERE id=$1', [staffId])).rows[0];
     if (!r) throw Object.assign(new Error('Not found'), { status: 404 });
-    let code = String(req.body.code || '').trim().toUpperCase();
+    let code = String(manual || '').trim().toUpperCase();
+    if (!code && r.code) { await c.query('COMMIT'); return r.code; }
     if (!code) {
       const s = Object.fromEntries((await c.query('SELECT key,value FROM settings')).rows.map(x => [x.key, x.value]));
       const doj = r.data.doj || new Date().toISOString().slice(0, 10);
@@ -199,10 +214,11 @@ app.post('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => {
     if ((await c.query('SELECT 1 FROM staff WHERE code=$1 AND id<>$2', [code, r.id])).rows[0]) throw Object.assign(new Error('Code ' + code + ' is already used'), { status: 400 });
     await c.query('UPDATE staff SET code=$1, updated_at=now() WHERE id=$2', [code, r.id]);
     await c.query('COMMIT');
-    await log(req.user, 'staff', r.id, 'staff code allotted', code);
-    res.json({ code });
+    await log(user, 'staff', r.id, 'staff code allotted', code);
+    return code;
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
-}));
+}
+app.post('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => res.json({ code: await allotCode(req.params.id, req.body.code, req.user) })));
 app.delete('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => {
   await q('UPDATE staff SET code=NULL WHERE id=$1', [req.params.id]);
   await log(req.user, 'staff', +req.params.id, 'staff code released');
@@ -211,7 +227,8 @@ app.delete('/api/staff/:id/code', auth('hr'), wrap(async (req, res) => {
 app.post('/api/staff/:id/login', auth('hr'), wrap(async (req, res) => {
   const id = +req.params.id, email = String(req.body.email || '').trim().toLowerCase(), role = req.body.role || 'employee';
   if (!/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'Enter a valid email');
-  if (!['joiner', 'employee', 'manager', 'hr'].includes(role)) return bad(res, 'Unknown role');
+  if (!['joiner', 'employee', 'manager', 'hr', 'hrmanager'].includes(role)) return bad(res, 'Unknown role');
+  if (role === 'hrmanager' && !canApprove(req.user)) return bad(res, 'Only an admin or HR Manager can make HR Managers', 403);
   const s = (await q('SELECT data FROM staff WHERE id=$1', [id])).rows[0];
   if (!s) return bad(res, 'Not found', 404);
   const temp = crypto.randomBytes(5).toString('base64url') + '9!';
@@ -273,7 +290,7 @@ app.delete('/api/holidays/:id', auth('hr'), wrap(async (req, res) => { await q('
 
 async function balances(staffId, year) {
   const st = (await q('SELECT category FROM staff WHERE id=$1', [staffId])).rows[0];
-  const types = (await q('SELECT * FROM leave_types WHERE active ORDER BY id')).rows.filter(t => !t.category || t.category === st?.category);
+  const types = (await q('SELECT * FROM leave_types WHERE active ORDER BY id')).rows.filter(t => !t.category || t.category.split(',').includes(st?.category));
   const used = (await q(`SELECT type_id, status, sum(days)::float d FROM leave_requests WHERE staff_id=$1 AND status IN ('Pending','Approved')
     AND extract(year from from_date)=$2 GROUP BY type_id,status`, [staffId, year])).rows;
   return types.map(t => {
@@ -343,6 +360,7 @@ app.post('/api/leave/requests/:id/cancel', auth(), wrap(async (req, res) => {
 /* ---------------- payroll (pk-accounting rules, see payroll.js) ---------------- */
 const payroll = require('./payroll')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
 const attendance = require('./attendance')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
+const onboarding = require('./onboarding')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, allotCode, REG_TYPES, upload });
 require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 
@@ -438,5 +456,10 @@ init(bcrypt).then(async () => {
   }
   await payroll.init();
   await attendance.init();
+  await q(require('./onboarding').SCHEMA);
+  // registration types replace the old 'trainee' category
+  await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
+  await q("UPDATE staff SET category='ca_trainee' WHERE category='trainee'");
+  await q("UPDATE leave_types SET category='ca_trainee,acca' WHERE category='trainee'");
 }).then(() => app.listen(PORT, () => console.log('HRM listening on ' + PORT)))
   .catch(e => { console.error('Startup failed', e); process.exit(1); });
