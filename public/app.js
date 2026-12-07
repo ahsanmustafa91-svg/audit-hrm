@@ -354,7 +354,7 @@ async function drawMap(el, places, me, extra = []) {
     const L = await leaflet();
     el.innerHTML = '';
     const m = L.map(el, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    addTiles(L, m);
     const pts = [];
     for (const p of places) { L.circle([p.lat, p.lng], { radius: p.radius_m, color: p.kind === 'office' ? '#4F2D7F' : '#7B5DA8', weight: 2, fillOpacity: .12 }).addTo(m).bindTooltip(p.name); L.circleMarker([p.lat, p.lng], { radius: 5, color: '#4F2D7F', fillOpacity: 1 }).addTo(m); pts.push([p.lat, p.lng]); }
     for (const x of extra) { L.circleMarker([x.lat, x.lng], { radius: 6, color: x.late ? '#a15c00' : '#1f7a4d', fillOpacity: .9 }).addTo(m).bindTooltip(x.label); pts.push([x.lat, x.lng]); }
@@ -380,6 +380,13 @@ function parseMapLink(s) {
 }
 
 /* ================= my attendance (employee app) ================= */
+// Map tiles: OpenStreetMap (needs the site's origin as Referer, per its usage policy); if its tiles are refused, switch to CARTO's light map.
+function addTiles(L, map) {
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© OpenStreetMap contributors' }).addTo(map);
+  let bad = 0, swapped = false;
+  osm.on('tileerror', () => { if (++bad < 3 || swapped) return; swapped = true; map.removeLayer(osm);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO' }).addTo(map); });
+}
 async function vMyAttend() {
   loading('attend');
   const me = await api('GET', '/api/attendance/me');
@@ -489,7 +496,7 @@ function siteForm(site, clients, after) {
    ${s.id ? `<label class="chk"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="se"></p>
    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, async (m, close) => {
     const f = m.querySelector('#sf'); let map = null, mk = null, circ = null;
-    const show = async () => { const lat = +f.lat.value, lng = +f.lng.value; if (!lat || !lng) return; try { const L = await leaflet(); if (!map) { map = L.map(m.querySelector('#pm')); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map); map.on('click', e => { f.lat.value = e.latlng.lat.toFixed(6); f.lng.value = e.latlng.lng.toFixed(6); show(); }); }
+    const show = async () => { const lat = +f.lat.value, lng = +f.lng.value; if (!lat || !lng) return; try { const L = await leaflet(); if (!map) { map = L.map(m.querySelector('#pm')); addTiles(L, map); map.on('click', e => { f.lat.value = e.latlng.lat.toFixed(6); f.lng.value = e.latlng.lng.toFixed(6); show(); }); }
       if (mk) mk.remove(); if (circ) circ.remove(); mk = L.marker([lat, lng]).addTo(map); circ = L.circle([lat, lng], { radius: +f.radius_m.value || 1000, color: '#4F2D7F', fillOpacity: .1 }).addTo(map); map.fitBounds(circ.getBounds()); } catch { m.querySelector('#pm').innerHTML = '<p class="muted small" style="padding:10px">Map unavailable; enter the coordinates.</p>'; } };
     show(); f.lat.onchange = f.lng.onchange = f.radius_m.onchange = show;
     m.querySelector('#ml').oninput = e => { const p = parseMapLink(e.target.value); if (p) { f.lat.value = p.lat; f.lng.value = p.lng; show(); } };
