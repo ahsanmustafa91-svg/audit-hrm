@@ -13,7 +13,7 @@ const STATUSES = ['Permanent', 'Contract', 'Probation', 'Trainee (articles)', 'I
 const POL = { manual: 'Audit manual', coc: 'Code of conduct & ethics', ind: 'Independence & confidentiality declaration', aup: 'IT acceptable use policy', hr: 'HR policies (leave, attendance, conduct)', har: 'Anti-harassment policy' };
 const DOCS = { academic: 'Academic documents', professional: 'Professional documents', cnic_front: 'CNIC — front', cnic_back: 'CNIC — back', photo: 'Passport-size photos (2)' };
 const CLAIM_CATS = ['Travel — local', 'Travel — out of station', 'Client visit / audit field work', 'Meals & refreshments', 'Mobile / internet', 'Medical', 'Professional fees / CPD', 'Stationery & printing', 'Other'];
-const ROLES = { admin: 'Admin', hrmanager: 'HR Manager', hr: 'HR Officer', manager: 'Manager', employee: 'Employee', joiner: 'New joiner' };
+const ROLES = { admin: 'Admin', hrmanager: 'HR Manager', hr: 'HR Officer', manager: 'Manager / Partner', employee: 'Employee', joiner: 'New joiner' };
 
 /* ================= helpers ================= */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], root = $('#root');
@@ -132,15 +132,17 @@ function forceChange() {
 /* ================= shell & routing ================= */
 function navItems() {
   const r = ME.role;
-  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['onboard', 'Onboarding approvals'], ['new', 'New entrant'], ['staff', 'Staff'], ['studypack', 'Study pack'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
+  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['new', 'New entrant'], ['staff', 'Staff'], ['studypack', 'Study pack'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
   if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
   const n = [['', [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
   if (STUDY) n[0][1].splice(2, 0, ['study', 'Study pack']);
+  if (LIFE.tasks.length || r === 'manager') n[0][1].splice(2, 0, ['reviews', `Reviews & signing${LIFE.tasks.length ? ' (' + LIFE.tasks.length + ')' : ''}`]);
+  if (!ME.staff_id) return [['', [['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])]]];
   if (r === 'manager') n[0][1].splice(2, 0, ['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
   return n;
 }
-const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack'];
-const EMP_ROUTES = ['study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter'];
+const EMP_ROUTES = ['reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
   root.innerHTML = `<div class="mhead"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}</div><div><button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="mout">Sign out</button></div></div><div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
@@ -156,18 +158,18 @@ async function render() {
   if (!ME) return vLogin();
   if (PORTAL === 'admin' && !isHR()) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>HR Admin Portal</div></div><div class="form"><h2>This portal is for HR staff</h2><p class="muted">Your account uses the Employee Portal.</p><a class="btn" href="/">Go to the Employee Portal</a></div></div>`; return; }
   if (PORTAL === 'emp' && isHR() && !ME.staff_id) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>Employee Portal</div></div><div class="form"><h2>Your account is an HR administrator account</h2><p class="muted">It isn't linked to a staff record, so there's nothing to show here.</p><a class="btn" href="/admin">Go to the HR Admin Portal</a></div></div>`; return; }
-  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home');
+  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'reviews' : 'home');
   let [k, id] = h.split('-');
-  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : 'home';
+  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'reviews' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
 window.addEventListener('hashchange', () => { $$('.modal').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
-  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; } catch { ME = null; }
+  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; } catch { ME = null; }
   render();
 }
 
@@ -515,9 +517,150 @@ async function vStudy() {
   $$('[data-open]').forEach(a => a.addEventListener('click', () => setTimeout(() => api('POST', `/api/study/${a.dataset.open}/read`).catch(() => {}), 300)));
 }
 
+/* ================= probation & confirmation ================= */
+const FORM_CRITERIA = ['Technical knowledge', 'Quality of work', 'Meeting deadlines', 'Attendance & punctuality', 'Communication', 'Teamwork', 'Integrity & professional conduct'];
+const APPRAISAL_CRITERIA = ['Audit / technical knowledge', 'Working papers & documentation', "Understanding of the client's business", 'Time management', 'Dealing with the client', 'Professional attitude'];
+const RATE = { 5: 'Excellent', 4: 'Good', 3: 'Satisfactory', 2: 'Needs improvement', 1: 'Unsatisfactory' };
+const REC = { confirm: 'Confirm', extend: 'Extend probation', not_confirm: 'Do not confirm' };
+const stagePill = c => `<span class="pill ${c.status === 'done' ? 'ok' : c.status === 'closed' ? 'bad' : 'warn'}">${esc(c.status_label)}</span>`;
+const rateInputs = (name, criteria) => `<table class="rate"><thead><tr><th></th>${[5, 4, 3, 2, 1].map(v => `<th title="${RATE[v]}">${v}<div class="small muted">${RATE[v].split(' ')[0]}</div></th>`).join('')}</tr></thead><tbody>
+  ${criteria.map((k, i) => `<tr><td>${esc(k)}</td>${[5, 4, 3, 2, 1].map(v => `<td><input type="radio" name="${name}${i}" value="${v}" required aria-label="${esc(k)}: ${RATE[v]}"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const rateView = r => `<table><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num"><b>${v}</b>/5 <span class="small muted">${RATE[v] || ''}</span></td></tr>`).join('')}</tbody></table>`;
+let LIFE = { tasks: [], mine: null };
+async function loadLife() { try { LIFE = await api('GET', '/api/lifecycle/my'); } catch { LIFE = { tasks: [], mine: null }; } }
+
+function letterHtml(c) {
+  const L = c.letter, t = L.to, pf = L.pf || {};
+  const d = x => x ? new Date(x + (x.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  return `<div class="slip letter"><header><div><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(L.firm || S.firmName)}</div></div><div class="small right">Ref: <b>${esc(L.number)}</b><br>Date: ${d(L.date)}</div></header>
+  <p>${esc(t.name)}<br>${esc(t.designation || '')}${t.section ? ', ' + esc(t.section) : ''}<br>Staff code: ${esc(t.code || '')}${t.address ? '<br>' + esc(t.address) : ''}</p>
+  <p><b>Subject: Confirmation of services</b></p>
+  <p>Dear ${esc((t.name || '').split(' ')[0])},</p>
+  <p>We are pleased to inform you that, on the successful completion of your probationary period, your services with ${esc(L.firm || S.firmName)} are confirmed as <b>${esc(t.designation || 'a member of staff')}</b> with effect from <b>${d(L.effective_date)}</b>.</p>
+  <p>All other terms and conditions of your appointment dated ${d(t.doj)} remain unchanged.</p>
+  <p>On confirmation you are eligible to join the firm's Employees' Provident Fund${pf.employee_pct ? `, with your contribution of ${+pf.employee_pct}% of your ${pf.base === 'basic' ? 'basic' : 'gross'} salary${pf.employer_pct ? ` and a matching contribution of ${+pf.employer_pct}% by the firm` : ''}` : ''}. Please read and sign the provident fund consent form in the HRM portal.</p>
+  <p>We appreciate your contribution so far and look forward to a long and rewarding association.</p>
+  <p style="margin-top:28px">For and on behalf of<br><b>${esc(L.firm || S.firmName)}</b></p>
+  <div class="sigbox">${L.signed_at ? `<div class="sig">${esc(L.signed_by)}</div><div class="small muted">Digitally signed in the HRM on ${fmtT(L.signed_at)}</div>` : '<div class="muted">Awaiting the partner\'s signature</div>'}</div>
+  <p><b>${esc(L.signed_by || L.signer_name || '')}</b><br>Partner</p></div>`;
+}
+
+async function vConfirm() {
+  loading('confirm');
+  const [cases, up] = await Promise.all([api('GET', '/api/lifecycle/cases'), api('GET', '/api/lifecycle/upcoming')]);
+  const open = cases.filter(c => !['done', 'closed'].includes(c.status)), closed = cases.filter(c => ['done', 'closed'].includes(c.status));
+  const row = c => `<tr class="click" data-go="#case-${c.id}"><td><b>${esc(c.name)}</b> <span class="small muted code">${esc(c.code || '')}</span><div class="small muted">${esc(c.section || '')}</div></td><td>${esc(catName(c.category))}</td><td class="nowrap">${esc(c.probation_end)}</td><td>${stagePill(c)}</td><td class="small">${esc(c.reviewer_name || '—')}</td><td class="small">${c.track === 'employee' ? esc(c.signer_name || '—') : '—'}</td></tr>`;
+  const head = '<thead><tr><th>Staff</th><th>Type</th><th>Probation ends</th><th>Stage</th><th>Reporting head</th><th>Signing partner</th></tr></thead>';
+  shell(`<div class="head"><div><h1>Probation & confirmation</h1><p class="muted">Reviews start by themselves 14 days before probation ends. Employees: reporting head form → HR Manager → partner signs the confirmation letter → PF consent. Trainees: form + assignment appraisal → HR Manager → ICAP / ACCA registration.</p></div></div>
+  <div class="card scroll"><h2>In progress (${open.length})</h2><table class="stack">${head}<tbody>${open.map(row).join('') || '<tr><td colspan="6" class="muted">None in progress.</td></tr>'}</tbody></table></div>
+  <div class="card scroll"><h2>Probation ending — review not started (${up.length})</h2><table class="stack"><thead><tr><th>Staff</th><th>Type</th><th>Joined</th><th>Probation ends</th><th></th></tr></thead><tbody>
+  ${up.map(u => `<tr><td><b>${esc(u.name)}</b> <span class="small muted code">${esc(u.code || '')}</span>${u.reviewer ? '' : '<div class="small" style="color:var(--warn)">No reporting head set — the form will go to the partner</div>'}</td><td>${esc(catName(u.category))}</td><td>${esc(u.doj)}</td><td class="nowrap">${esc(u.probation_end)}</td><td><button class="btn sm ghost" data-start="${u.staff_id}">Start review now</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No one else is on probation.</td></tr>'}</tbody></table></div>
+  <div class="card scroll"><h2>Completed (${closed.length})</h2><table class="stack">${head}<tbody>${closed.map(row).join('') || '<tr><td colspan="6" class="muted">None yet.</td></tr>'}</tbody></table></div>`, 'confirm');
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  $$('[data-start]').forEach(b => b.onclick = guard(async () => { const j = await api('POST', '/api/lifecycle/cases', { staff_id: +b.dataset.start }); toast('Review started — form sent to the reporting head'); location.hash = '#case-' + j.id; }));
+}
+async function vReviews() {
+  loading('reviews');
+  await loadLife();
+  shell(`<div class="head"><div><h1>Reviews & signing</h1><p class="muted">Probation forms, assignment appraisals and confirmation letters waiting for you.</p></div></div>
+  <div class="card scroll"><table class="stack"><thead><tr><th>Staff</th><th>Type</th><th>Probation ends</th><th>What to do</th><th></th></tr></thead><tbody>
+  ${LIFE.tasks.map(t => `<tr class="click" data-go="#case-${t.id}"><td><b>${esc(t.name)}</b><div class="small muted">${esc(t.designation || '')} · ${esc(t.section || '')}</div></td><td>${esc(catName(t.category))}</td><td class="nowrap">${esc(t.probation_end)}</td><td><span class="pill warn">${esc(t.task)}</span></td><td class="right"><span class="small muted">Open ›</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing waiting for you.</td></tr>'}</tbody></table></div>`, 'reviews');
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+}
+async function vCase(id) {
+  const nav = PORTAL === 'admin' ? 'confirm' : 'reviews';
+  loading(nav);
+  const c = await api('GET', '/api/lifecycle/cases/' + id);
+  if (!isHR() && ME.staff_id === c.staff_id && ME.id !== c.reviewer_id) { location.hash = c.status === 'pf' ? '#pfc-' + id : c.letter ? '#letter-' + id : '#home'; return; }
+  const emp = c.track === 'employee';
+  const steps = emp ? [['review', 'Reporting head form'], ['hr', 'HR Manager'], ['sign', 'Partner signs letter'], ['pf', 'PF consent'], ['done', 'Confirmed']]
+    : [['review', 'Form + assignment appraisal'], ['hr', 'HR Manager'], ['registration', c.category === 'acca' ? 'ACCA registration' : 'ICAP registration'], ['done', 'Registered']];
+  const at = steps.findIndex(s => s[0] === c.status);
+  let users = [], clients = [];
+  if (c.can.decide) users = await api('GET', '/api/users');
+  if (c.can.form || (!emp && ['review', 'hr'].includes(c.status) && (isHR() || ME.role === 'manager'))) clients = await api('GET', '/api/clients').catch(() => []);
+  const canAppraise = !emp && ['review', 'hr'].includes(c.status) && (c.can.form || ME.role === 'manager' || isHR()) && ME.staff_id !== c.staff_id;
+  const A = c.attendance;
+  shell(`<div class="head"><div><p class="muted small"><a href="#${nav}">${PORTAL === 'admin' ? 'Probation & confirmation' : 'Reviews & signing'}</a></p><h1>${esc(c.staff.name)} ${stagePill(c)}</h1>
+  <p class="muted small" style="margin:4px 0 0">${esc(catName(c.category))} · ${esc(c.staff.designation || '')} · ${esc(c.staff.section || '')} · code ${esc(c.staff.code || '—')} · joined ${esc(c.staff.doj)} · probation ends <b>${esc(c.probation_end)}</b>${c.extensions ? ` (extended ${c.extensions}×)` : ''}</p></div>
+  ${c.letter ? `<div class="acts"><a class="btn ghost" href="#letter-${c.id}">Confirmation letter</a></div>` : ''}</div>
+  ${c.status !== 'closed' ? `<ol class="track">${steps.map(([k, t], i) => `<li class="${i < at || c.status === 'done' ? 'done' : i === at ? 'on' : ''}"><span>${i < at || c.status === 'done' ? '✓' : i + 1}</span>${t}</li>`).join('')}</ol>` : ''}
+  <div class="grid g2"><div>
+   <div class="card"><h2>During probation</h2><div class="grid g4" style="margin-top:10px"><div class="kpi"><b>${A.present}</b><span class="small muted">Days present</span></div><div class="kpi"><b>${A.late}</b><span class="small muted">Late</span></div><div class="kpi"><b>${A.leave_days}</b><span class="small muted">Leave days</span></div><div class="kpi"><b>${A.unpaid_leave}</b><span class="small muted">Unpaid leave</span></div></div>
+   <p class="small muted">Reporting head: ${esc(c.reviewer_name || 'not set — HR fills the form')}${emp ? ` · Signing partner: ${esc(c.signer_name || 'chosen by the HR Manager')}` : ''}</p></div>
+   <div class="card"><h2>Probation completion form</h2>${c.form ? `<p class="small muted">By ${esc(c.form.by)} · average <b>${c.form.average}/5</b> · recommendation <b>${REC[c.form.recommendation]}${c.form.extend_months ? ` by ${c.form.extend_months} month(s)` : ''}</b></p>${rateView(c.form.ratings)}
+     ${c.form.strengths ? `<p><b>Strengths:</b> ${esc(c.form.strengths)}</p>` : ''}${c.form.improvements ? `<p><b>To improve:</b> ${esc(c.form.improvements)}</p>` : ''}<p><b>Comments:</b> ${esc(c.form.comments)}</p>`
+     : c.can.form ? `<form id="pfm" class="grid"><p class="small muted" style="margin:0">Rate ${esc(c.staff.name.split(' ')[0])} on each point (5 = excellent).</p>${rateInputs('r', FORM_CRITERIA)}
+       <label class="f">Strengths<textarea name="strengths" rows="2"></textarea></label><label class="f">Areas to improve<textarea name="improvements" rows="2"></textarea></label><label class="f">Comments *<textarea name="comments" rows="3" required></textarea></label>
+       <div><span class="small muted">Recommendation *</span><div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px">${Object.entries(REC).map(([k, v]) => `<label class="chk"><input type="radio" name="recommendation" value="${k}" required>${v}</label>`).join('')}</div></div>
+       <label class="f" id="xm" hidden>Extend by (months)<select name="extend_months"><option>1</option><option>2</option><option selected>3</option><option>6</option></select></label><p class="err" id="pfe"></p>
+       <div class="actions"><span></span><button class="btn">Submit form</button></div></form>` : '<p class="muted">Waiting for the reporting head.</p>'}</div>
+   ${!emp ? `<div class="card"><h2>Assignment performance appraisal</h2>${c.appraisals.map(a => `<div class="appr"><b>${esc(a.client_name)}</b> ${a.engagement ? '· ' + esc(a.engagement) : ''}<div class="small muted">${esc(a.period_from)} to ${esc(a.period_to)} · by ${esc(a.appraiser_name || '')}</div>${rateView(a.ratings)}${a.overall ? `<p class="small"><b>Overall:</b> ${esc(a.overall)}</p>` : ''}${a.strengths ? `<p class="small"><b>Strengths:</b> ${esc(a.strengths)}</p>` : ''}${a.improvements ? `<p class="small"><b>To improve:</b> ${esc(a.improvements)}</p>` : ''}</div>`).join('') || '<p class="muted">No appraisal yet. At least one is needed before the HR Manager can clear the trainee.</p>'}
+     ${canAppraise ? `<details ${c.appraisals.length ? '' : 'open'}><summary class="btn ghost sm" style="margin-top:8px">+ Add appraisal</summary><form id="apr" class="grid" style="margin-top:10px">
+      <div class="grid g2"><label class="f">Client / assignment *<select name="client_id"><option value="">Other (type below)</option>${clients.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">Other client name<input name="client_name"></label></div>
+      <label class="f">Engagement<input name="engagement" placeholder="Statutory audit FY2026"></label><div class="grid g2"><label class="f">From *<input type="date" name="period_from" required></label><label class="f">To *<input type="date" name="period_to" required></label></div>
+      ${rateInputs('a', APPRAISAL_CRITERIA)}<label class="f">Overall assessment<input name="overall"></label><label class="f">Strengths<textarea name="strengths" rows="2"></textarea></label><label class="f">Areas to improve<textarea name="improvements" rows="2"></textarea></label>
+      <p class="err" id="are"></p><div class="actions"><span></span><button class="btn">Submit appraisal</button></div></form></details>` : ''}</div>` : ''}
+  </div><div>
+   ${c.can.decide ? `<form id="dec" class="card grid"><h2>HR Manager decision</h2><div style="display:flex;gap:16px;flex-wrap:wrap">${Object.entries({ confirm: emp ? 'Confirm' : 'Clear probation & start registration', extend: 'Extend probation', not_confirm: 'Do not confirm' }).map(([k, v]) => `<label class="chk"><input type="radio" name="action" value="${k}" ${c.form?.recommendation === k ? 'checked' : ''} required>${v}</label>`).join('')}</div>
+     <div id="dconf" class="grid"><label class="f">Effective date<input type="date" name="effective_date" value="${(() => { const x = new Date(c.probation_end + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })()}"></label>
+     ${emp ? `<label class="f">Partner who signs the letter *<select name="signer_id">${users.filter(u => u.active && ['manager', 'hrmanager', 'admin'].includes(u.role)).map(u => `<option value="${u.id}" ${c.signer_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>` : ''}</div>
+     <label class="f" id="dext" hidden>Extend by (months)<select name="extend_months"><option>1</option><option>2</option><option selected>3</option><option>6</option></select></label>
+     <label class="f">Comment<textarea name="comment" rows="2"></textarea></label><p class="err" id="dee"></p><div class="actions"><span></span><button class="btn">Save decision</button></div></form>` : c.decision ? `<div class="card"><h2>HR Manager decision</h2><p>${esc({ confirm: emp ? 'Confirmed' : 'Probation cleared', extend: 'Extended', not_confirm: 'Not confirmed' }[c.decision.action] || '')} by ${esc(c.decision.by)} on ${fmtT(c.decision.at)}${c.decision.effective_date ? ', effective ' + esc(c.decision.effective_date) : ''}.</p>${c.decision.comment ? `<p class="small">${esc(c.decision.comment)}</p>` : ''}</div>` : ''}
+   ${emp && c.letter ? `<div class="card"><div class="head" style="margin:0 0 6px"><h2>Confirmation letter</h2><a class="btn sm ghost" href="#letter-${c.id}">Open / print</a></div><div style="max-height:420px;overflow:auto">${letterHtml(c).replace('class="slip letter"', 'class="letter"')}</div>
+     ${c.can.sign ? `<form id="sg" class="grid" style="margin-top:12px"><label class="f">Type your name to sign: <b>${esc(ME.name)}</b><input name="signature" required autocomplete="off"></label><p class="err" id="sge"></p><div class="actions"><span class="small muted">Signing confirms the employee and sends them the PF consent form.</span><button class="btn okb">Sign letter</button></div></form>` : ''}</div>` : ''}
+   ${emp && ['pf', 'done'].includes(c.status) && c.letter ? `<div class="card"><h2>Provident fund consent</h2>${c.pf?.signed_at ? `<p><span class="pill ok">Signed</span> by ${esc(c.pf.signature)} on ${fmtT(c.pf.signed_at)}. PF deductions start in payroll.</p><table><thead><tr><th>Nominee</th><th>Relation</th><th>CNIC</th><th class="num">Share</th></tr></thead><tbody>${c.pf.nominees.map(n => `<tr><td>${esc(n.name)}</td><td>${esc(n.relation)}</td><td>${esc(n.cnic)}</td><td class="num">${n.share}%</td></tr>`).join('')}</tbody></table><p><a href="#pfc-${c.id}">View the signed form</a></p>` : '<p class="muted">Sent to the employee to sign in their portal.</p>'}</div>` : ''}
+   ${!emp && c.registration?.steps?.length ? `<div class="card"><h2>${c.category === 'acca' ? 'ACCA training registration' : 'ICAP registration'}</h2>${c.registration.steps.map((s, i) => `<div class="row"><div>${s.done ? '✓' : i + 1 + '.'} <b>${esc(s.title)}</b>${s.done ? `<div class="files">${esc(s.date)}${s.reference ? ' · ' + esc(s.reference) : ''} · ${esc(s.by || '')}</div>` : ''}</div>
+     ${!s.done && c.can.register && (i === 0 || c.registration.steps[i - 1].done) ? `<form class="regf" data-i="${i}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:end"><input type="date" name="date" value="${today()}" style="width:150px"><input name="reference" placeholder="${i === c.registration.steps.length - 1 ? (c.category === 'acca' ? 'ACCA reference' : 'Training contract no.') : 'Reference (optional)'}" style="width:170px"><button class="btn sm">Done</button></form>` : ''}</div>`).join('')}
+     ${c.registration.completed_on ? `<p><span class="pill ok">Registered ${esc(c.registration.completed_on)}</span> ${esc(c.registration.registration_no || '')}</p>` : ''}</div>` : ''}
+   ${(c.history || []).length ? `<div class="card"><h2>Earlier rounds</h2>${c.history.map(h => `<p class="small">${fmtT(h.at)} · ${esc(h.by)} · ${esc(h.action)}${h.comment ? ' — ' + esc(h.comment) : ''}</p>`).join('')}</div>` : ''}
+  </div></div>`, nav);
+  const ratingsFrom = (f, pre, crit) => Object.fromEntries(crit.map((k, i) => [k, +(f.querySelector(`[name=${pre}${i}]:checked`)?.value || 0)]));
+  if ($('#pfm')) { const f = $('#pfm'); f.querySelectorAll('[name=recommendation]').forEach(r => r.onchange = () => $('#xm').hidden = f.recommendation.value !== 'extend');
+    f.onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); try { await api('POST', `/api/lifecycle/cases/${id}/form`, { ...d, ratings: ratingsFrom(f, 'r', FORM_CRITERIA) }); toast('Form submitted'); await loadLife(); vCase(id); } catch (er) { $('#pfe').textContent = er.message; } }; }
+  if ($('#apr')) $('#apr').onsubmit = async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); try { await api('POST', `/api/lifecycle/cases/${id}/appraisals`, { ...d, ratings: ratingsFrom(f, 'a', APPRAISAL_CRITERIA) }); toast('Appraisal submitted'); await loadLife(); vCase(id); } catch (er) { $('#are').textContent = er.message; } };
+  if ($('#dec')) { const f = $('#dec'), upd = () => { const a = f.action.value; $('#dconf').hidden = a !== 'confirm'; $('#dext').hidden = a !== 'extend'; }; f.querySelectorAll('[name=action]').forEach(r => r.onchange = upd); upd();
+    f.onsubmit = async e => { e.preventDefault(); try { const j = await api('POST', `/api/lifecycle/cases/${id}/decision`, Object.fromEntries(new FormData(f))); toast(j.number ? `Letter ${j.number} sent to the partner to sign` : 'Decision saved'); vCase(id); } catch (er) { $('#dee').textContent = er.message; } }; }
+  if ($('#sg')) $('#sg').onsubmit = async e => { e.preventDefault(); try { await api('POST', `/api/lifecycle/cases/${id}/sign`, Object.fromEntries(new FormData(e.target))); toast('Letter signed — employee confirmed'); await loadLife(); vCase(id); } catch (er) { $('#sge').textContent = er.message; } };
+  $$('.regf').forEach(f => f.onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/lifecycle/cases/${id}/registration`, { step: +f.dataset.i, ...Object.fromEntries(new FormData(f)) }); toast('Step recorded'); vCase(id); }));
+}
+async function vLetter(id) {
+  loading(PORTAL === 'admin' ? 'confirm' : 'me');
+  const c = await api('GET', '/api/lifecycle/cases/' + id);
+  if (!c.letter) { shell('<div class="errs">No confirmation letter yet.</div>', 'me'); return; }
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>${letterHtml(c)}`, PORTAL === 'admin' ? 'confirm' : 'me');
+}
+async function vPfConsent(id) {
+  loading('home');
+  const c = await api('GET', '/api/lifecycle/cases/' + id);
+  const pf = c.letter?.pf || {}, signed = c.pf?.signed_at, firm = c.letter?.firm || S.firmName;
+  const eff = c.decision?.effective_date || c.letter?.effective_date || '';
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button>${signed ? '<button class="btn" onclick="window.print()">Print / save as PDF</button>' : ''}</div>
+  <form id="pff" class="slip letter grid"><header><div><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(firm)}</div><h2 style="margin-top:8px">Employees' Provident Fund — consent & nomination form</h2></div></header>
+  <p>I, <b>${esc(c.staff.name)}</b>, CNIC ${esc(c.staff.cnic || '—')}, staff code ${esc(c.staff.code || '—')}, ${esc(c.staff.designation || '')}, hereby consent to become a member of the ${esc(firm)} Employees' Provident Fund${eff ? ` with effect from ${esc(eff)}` : ''}.</p>
+  <p>I authorise the firm to deduct my contribution${pf.employee_pct ? ` of <b>${+pf.employee_pct}%</b> of my ${pf.base === 'basic' ? 'basic' : 'gross'} salary` : ''} from my salary every month and to deposit it in the Fund${pf.employer_pct ? `, together with the firm's contribution of ${+pf.employer_pct}%` : ''}. I agree to be bound by the rules of the Fund as amended from time to time.</p>
+  <p>In the event of my death, the amount standing to my credit in the Fund is to be paid to the following nominee(s):</p>
+  <table><thead><tr><th>Name</th><th>Relation</th><th>CNIC</th><th class="num">Share %</th>${signed ? '' : '<th></th>'}</tr></thead><tbody id="nom">
+  ${(signed ? c.pf.nominees : [{ name: '', relation: '', cnic: '', share: 100 }]).map(n => signed ? `<tr><td>${esc(n.name)}</td><td>${esc(n.relation)}</td><td>${esc(n.cnic)}</td><td class="num">${n.share}%</td></tr>` : nomRow(n)).join('')}</tbody></table>
+  ${signed ? `<div class="sigbox"><div class="sig">${esc(c.pf.signature)}</div><div class="small muted">Signed in the HRM on ${fmtT(c.pf.signed_at)}</div></div>`
+    : `<div><button type="button" class="btn sm ghost" id="addn">+ Nominee</button> <span class="small muted" id="tot"></span></div>
+    <label class="chk" style="white-space:normal;align-items:flex-start"><input type="checkbox" name="consent" required>I have read the above and give my consent.</label>
+    <label class="f">Type your full name to sign: <b>${esc(c.staff.name)}</b><input name="signature" required autocomplete="off"></label><p class="err" id="pe"></p><div class="actions"><span></span><button class="btn okb">Sign consent form</button></div>`}</form>`, 'home');
+  if (signed || c.status !== 'pf') return;
+  const tot = () => { const t = [...$$('#nom [name=share]')].reduce((a, i) => a + (+i.value || 0), 0); $('#tot').textContent = `Total share: ${t}%`; $('#tot').style.color = Math.abs(t - 100) < .001 ? '' : 'var(--bad)'; };
+  $('#nom').oninput = tot; tot();
+  $('#nom').onclick = e => { if (e.target.matches('[data-rmn]')) { e.target.closest('tr').remove(); tot(); } };
+  $('#addn').onclick = () => { $('#nom').insertAdjacentHTML('beforeend', nomRow({ share: 0 })); tot(); };
+  $('#pff').onsubmit = async e => { e.preventDefault(); const nominees = $$('#nom tr').map(tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.name, i.value])));
+    try { await api('POST', `/api/lifecycle/cases/${id}/pf`, { nominees, consent: e.target.consent.checked, signature: e.target.signature.value }); toast('Consent signed — thank you'); await loadLife(); vPfConsent(id); } catch (er) { $('#pe').textContent = er.message; } };
+}
+const nomRow = n => `<tr><td><input name="name" value="${esc(n.name || '')}" required></td><td><input name="relation" value="${esc(n.relation || '')}" placeholder="Spouse, father…"></td><td><input name="cnic" value="${esc(n.cnic || '')}" placeholder="12345-1234567-1"></td><td><input type="number" name="share" min="0" max="100" value="${n.share ?? ''}" style="max-width:90px"></td><td><button type="button" class="btn sm ghost" data-rmn>×</button></td></tr>`;
+
 /* ================= employee home ================= */
 async function vHome() {
   loading('home');
+  await loadLife();
+  const ME_CAT = LIFE.mine ? (await api('GET', '/api/staff/' + ME.staff_id).catch(() => ({}))).category : null;
   const [bal, lv, cl, ps] = await Promise.all([api('GET', '/api/leave/balance/' + ME.staff_id), api('GET', '/api/leave/requests?scope=mine'), api('GET', '/api/reimb?scope=mine'), api('GET', '/api/payslips/mine')]);
   const d = ME.role === 'manager' ? await api('GET', '/api/dashboard') : null;
   const hour = new Date().getHours();
@@ -525,6 +668,11 @@ async function vHome() {
   const openClaims = cl.filter(c => ['Submitted', 'Manager approved', 'Approved'].includes(c.status));
   shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
   <div class="acts"><a class="btn ghost" href="#myclaims" id="qc">+ New claim</a><a class="btn" href="#myleave" id="ql">Apply for leave</a></div></div>
+  ${LIFE.mine?.status === 'pf' ? `<a class="card banner" href="#pfc-${LIFE.mine.id}"><b>Congratulations — you are confirmed.</b> Please sign your provident fund consent form ›</a>` : ''}
+  ${LIFE.mine && ['review', 'hr', 'sign'].includes(LIFE.mine.status) ? `<div class="card banner soft">Your probation review is in progress (${esc(LIFE.mine.status_label)}).</div>` : ''}
+  ${LIFE.mine?.status === 'registration' ? `<div class="card banner soft">Probation cleared — your ${esc(catName(ME_CAT))} registration is in progress.</div>` : ''}
+  ${LIFE.mine?.track === 'employee' && ['pf', 'done'].includes(LIFE.mine.status) ? `<p><a href="#letter-${LIFE.mine.id}">View my confirmation letter</a></p>` : ''}
+  ${LIFE.tasks.length ? `<a class="card banner" href="#reviews"><b>${LIFE.tasks.length} review${LIFE.tasks.length > 1 ? 's' : ''} waiting for you</b> — probation forms, appraisals or letters to sign ›</a>` : ''}
   ${d ? `<a class="card kpi" href="#approvals" style="display:block;margin-bottom:14px;border-color:var(--p2)"><b>${d.teamLeave + d.teamClaims}</b><span class="muted small">Requests waiting for your approval · ${d.teamLeave} leave, ${d.teamClaims} claims</span></a>` : ''}
   <h2 style="margin-bottom:10px">Leave balance</h2><div class="bal">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">of ${b.entitlement} days</div></div>`).join('')}</div>
   <div class="grid g3" style="margin-top:14px">
@@ -1216,12 +1364,13 @@ async function vSettings() {
   let extra = () => {};
   if (setTab === 'org') {
     await loadOrg();
+    const ousers = await api('GET', '/api/users');
     body = `<div class="head" style="margin-bottom:10px"><p class="muted" style="margin:0">Each partner group has its own sub-sections. New partner groups start with External Audit, Internal Audit and Advisory.</p><button class="btn" id="np">+ Partner group</button></div>
-    <div class="grid g3">${ORG.map(p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h3>${esc(p.name)}</h3><p class="small muted" style="margin:4px 0 0">${esc(p.head_name || '')}${p.active ? '' : ' · inactive'}</p></div><button class="btn sm ghost" data-pe="${p.id}">Edit</button></div>
+    <div class="grid g3">${ORG.map(p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h3>${esc(p.name)}</h3><p class="small muted" style="margin:4px 0 0">${esc(p.head_name || '')}${p.active ? '' : ' · inactive'}<br>Signs letters: ${esc(ousers.find(u => u.id === p.signatory_user_id)?.name || 'not set')}</p></div><button class="btn sm ghost" data-pe="${p.id}">Edit</button></div>
     ${p.subs.map(x => `<div class="row" style="padding:8px 0"><span class="${x.active ? '' : 'muted'}">${esc(x.name)}${x.active ? '' : ' (not in use)'}</span><button class="btn sm ghost" data-xe="${x.id}" data-xp="${p.id}">Edit</button></div>`).join('')}
     <button class="btn sm ghost" style="margin-top:8px" data-xa="${p.id}">+ Sub-section</button></div>`).join('') || '<div class="card muted">No partner groups yet.</div>'}</div>`;
     extra = () => {
-      const pForm = p => modal(`<h2>${p ? 'Edit' : 'New'} partner group</h2><form id="pf" class="grid"><label class="f">Name (shown everywhere)<input name="name" required value="${esc(p?.name || '')}" placeholder="e.g. the partner's name"></label><label class="f">Partner / head<input name="head_name" value="${esc(p?.head_name || '')}"></label><label class="f">Order<input type="number" name="sort_order" value="${p?.sort_order || (ORG.length + 1) * 10}"></label>${p ? `<label class="chk"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>Active</label>` : ''}<p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+      const pForm = p => modal(`<h2>${p ? 'Edit' : 'New'} partner group</h2><form id="pf" class="grid"><label class="f">Name (shown everywhere)<input name="name" required value="${esc(p?.name || '')}" placeholder="e.g. the partner's name"></label><label class="f">Partner / head<input name="head_name" value="${esc(p?.head_name || '')}"></label><label class="f">Signing partner (signs confirmation letters)<select name="signatory_user_id"><option value="">—</option>${ousers.filter(u => u.active && ['manager', 'hrmanager', 'admin'].includes(u.role)).map(u => `<option value="${u.id}" ${p?.signatory_user_id === u.id ? 'selected' : ''}>${esc(u.name)} · ${ROLES[u.role]}</option>`).join('')}</select></label><label class="f">Order<input type="number" name="sort_order" value="${p?.sort_order || (ORG.length + 1) * 10}"></label>${p ? `<label class="chk"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>Active</label>` : ''}<p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
         (m, close) => m.querySelector('#pf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = p?.id; if (p) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/partners', d); close(); vSettings(); } catch (er) { m.querySelector('#pe').textContent = er.message; } });
       const xForm = (pid, x) => modal(`<h2>${x ? 'Edit' : 'New'} sub-section</h2><form id="xf" class="grid"><label class="f">Name<input name="name" required value="${esc(x?.name || '')}" placeholder="e.g. Tax, Corporate & Secretarial"></label>${x ? `<label class="chk"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="xe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
         (m, close) => m.querySelector('#xf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = x?.id; d.partner_id = pid; if (x) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/subsections', d); close(); vSettings(); } catch (er) { m.querySelector('#xe').textContent = er.message; } });

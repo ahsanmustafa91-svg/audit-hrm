@@ -166,3 +166,19 @@ nav.rail .who a.sw{display:block;min-height:0;padding:4px 0;color:#fff;text-deco
 .rcard table th{width:38%}
 .card.study .pill{flex:none;align-self:flex-start}
 @media(max-width:1360px){.p-emp nav.rail .who span{display:none}}
+/* probation & confirmation */
+.track{list-style:none;display:flex;gap:4px;padding:0;margin:0 0 16px;flex-wrap:wrap}
+.track li{flex:1;min-width:140px;display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--mute)}
+.track li span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--p4);font-weight:700;flex:none;font-size:12px}
+.track li.on{border-color:var(--p);color:var(--ink);background:var(--p3)}.track li.on span{background:var(--p);border-color:var(--p);color:#fff}
+.track li.done span{background:var(--ok);border-color:var(--ok);color:#fff}
+table.rate th,table.rate td{text-align:center;padding:6px 4px}table.rate td:first-child,table.rate th:first-child{text-align:left}
+table.rate input{width:18px;min-height:18px}
+.appr{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.sigbox{border-top:1px dashed var(--p4);border-bottom:1px dashed var(--p4);padding:10px 0;margin:10px 0;max-width:360px}
+.sig{font-family:"Brush Script MT","Segoe Script",cursive;font-size:30px;color:var(--p)}
+.letter p{line-height:1.7;max-width:70ch}
+.banner{display:block;text-decoration:none;color:var(--ink);border-left:4px solid var(--p);margin-bottom:14px}
+.banner.soft{border-left-color:var(--p4)}
+details>summary{list-style:none;display:inline-flex}details>summary::-webkit-details-marker{display:none}
+[hidden]{display:none!important}

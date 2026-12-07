@@ -360,6 +360,7 @@ app.post('/api/leave/requests/:id/cancel', auth(), wrap(async (req, res) => {
 /* ---------------- payroll (pk-accounting rules, see payroll.js) ---------------- */
 const payroll = require('./payroll')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
 const attendance = require('./attendance')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
+const lifecycle = require('./lifecycle')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
 const onboarding = require('./onboarding')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, allotCode, REG_TYPES, upload });
 require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -457,6 +458,7 @@ init(bcrypt).then(async () => {
   await payroll.init();
   await attendance.init();
   await q(require('./onboarding').SCHEMA);
+  await lifecycle.init();
   // registration types replace the old 'trainee' category
   await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
   await q("UPDATE staff SET category='ca_trainee' WHERE category='trainee'");

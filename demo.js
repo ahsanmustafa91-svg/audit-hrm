@@ -102,8 +102,11 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     await q("INSERT INTO users(email, pass_hash, role, name) VALUES($1,$2,'hrmanager','Asma Javed (HR Manager)') ON CONFLICT(email) DO NOTHING", ['hr.manager@' + DOMAIN, hash]);
 
     // staff
+    // five people are still on probation (joined ~3 months ago) so every confirmation stage can be shown
+    const REL = { 'Omer Shaikh': 78, 'Hamza Javed': 84, 'Talha Yousuf': 100, 'Kiran Baig': 95, 'Mariam Siddiqui': 112 };
+    const LIST = PEOPLE.map(l => l.map(p => REL[p[0]] ? [...p.slice(0, 8), ymd(new Date(t0.getTime() - REL[p[0]] * 864e5))] : p));
     const people = []; const codeSeq = {};
-    for (const [pi, list] of PEOPLE.entries()) {
+    for (const [pi, list] of LIST.entries()) {
       let managerUser = null;
       for (const [k, [name, father, gender, sub, desig, role, cat, gross, doj]] of list.entries()) {
         const prefix = `${S.prefix || 'GT'}-${doj.slice(2, 4)}${doj.slice(5, 7)}-`;
@@ -114,7 +117,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
         const cnic = `42${String(101 + pi * 10 + k).padStart(3, '0')}-${String(Math.floor(R() * 9e6) + 1e6)}-${1 + Math.floor(R() * 8)}`;
         const [deg, inst] = pick(EDU);
         const data = {
-          demo: true, doj, partner_id: partners[pi].id, subsection_id: partners[pi].subs[sub], section: `${partners[pi].name} › ${sub}`, designation: desig,
+          demo: true, doj, ...(cat !== 'employee' && !REL[name] ? { probation_cleared_on: doj } : {}), ...(cat === 'employee' && !REL[name] ? { confirmed_on: doj } : {}), partner_id: partners[pi].id, subsection_id: partners[pi].subs[sub], section: `${partners[pi].name} › ${sub}`, designation: desig,
           manager_id: managerUser, personal: { name, father, gender, dob: `${1980 + Math.floor(R() * 22)}-0${1 + Math.floor(R() * 9)}-1${Math.floor(R() * 9)}`, cnic, mobile: `03${Math.floor(R() * 5)}${Math.floor(R() * 10)}-${Math.floor(1e6 + R() * 8.99e6)}`, email: `${first}.${last}@example.com`, nationality: 'Pakistani', marital: pick(['Single', 'Married']), address: pick(['Gulshan-e-Iqbal', 'PECHS', 'DHA Phase 5', 'North Nazimabad', 'Clifton Block 2', 'Bahadurabad']) + ', Karachi' },
           nok: { name: father, relation: 'Father', mobile: `0300-${Math.floor(1e6 + R() * 8.99e6)}` },
           education: [{ degree: deg, institute: inst, year: String(+doj.slice(0, 4) - 1 - Math.floor(R() * 4)), grade: (2.8 + R() * 1.1).toFixed(2) + ' CGPA' }],
@@ -123,11 +126,11 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
           bank: { name: pick(['HBL', 'Meezan Bank', 'MCB Bank', 'UBL', 'Bank Alfalah']), title: name, iban: `PK${10 + Math.floor(R() * 89)}DEMO${String(Math.floor(R() * 1e16)).padStart(16, '0')}` },
           gis: { name: father, relation: 'Father' }, decl: { truth: 1, evc: 1, sign: name, date: doj },
           prof: cat === 'ca_trainee' ? { icap_crn: 'CRN' + String(Math.floor(1e5 + R() * 8e5)) } : cat === 'acca' ? { acca_no: String(Math.floor(2e6 + R() * 7e6)) } : {},
-          contract: { status: cat !== 'employee' ? 'Trainee (articles)' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
+          contract: { status: cat !== 'employee' ? 'Trainee (articles)' : REL[name] ? 'Probation' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
           forms: { app: { r: 1 }, src: { r: 1 }, evc: { r: 1 }, gis: { r: 1 } },
           policies: { manual: { shared: 1, ack: 1, date: doj }, coc: { shared: 1, ack: 1, date: doj }, ind: { shared: 1, ack: 1, date: doj }, aup: { shared: 1, ack: 1, date: doj }, hr: { shared: 1, ack: 1, date: doj }, har: { shared: 1, ack: 1, date: doj } },
           it: cat === 'employee' ? { email: `${first}.${last}@firm.com.pk`, status: 'Created' } : {},
-          pay: { method: 'bank', in_pf: cat === 'employee' && gross >= 200000, in_eobi: true, in_sessi: false },
+          pay: { method: 'bank', in_pf: cat === 'employee' && gross >= 200000 && !REL[name], in_eobi: true, in_sessi: false },
         };
         const sid = (await q("INSERT INTO staff(code, status, category, data) VALUES($1,'Completed',$2,$3) RETURNING id", [code, cat, JSON.stringify(data)])).rows[0].id;
         const uid = (await q('INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [email, hash, role, name, sid])).rows[0].id;
@@ -142,6 +145,14 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     const P_ = (pi, k) => people.find(p => p.pi === pi && p.k === k);
 
+    // partners get logins and sign confirmation letters for their group
+    const partnerUsers = [];
+    for (const [i, p] of PARTNERS.entries()) {
+      const [f, ...rest] = p.name.toLowerCase().split(' ');
+      const uid = (await q("INSERT INTO users(email, pass_hash, role, name) VALUES($1,$2,'manager',$3) RETURNING id", [`${f}.${rest.at(-1)}@${DOMAIN}`, hash, p.name])).rows[0].id;
+      await q('UPDATE partners SET signatory_user_id=$1 WHERE id=$2', [uid, partners[i].id]);
+      partnerUsers.push(uid);
+    }
     // joiners: one still filling the form (employee), one submitted and waiting for the HR Manager (CA trainee)
     const j1 = (await q("INSERT INTO staff(status, category, data) VALUES('Draft','employee',$1) RETURNING id", [JSON.stringify({ demo: true, doj: today, designation: 'Audit Associate', personal: { name: 'Noman Akhtar', email: 'noman.akhtar@example.com', nationality: 'Pakistani' }, prof: {}, contract: { status: 'Probation', start: today } })])).rows[0].id;
     await q("INSERT INTO users(email, pass_hash, role, name, staff_id) VALUES($1,$2,'joiner','Noman Akhtar',$3)", ['noman.akhtar@' + DOMAIN, hash, j1]);
@@ -178,6 +189,37 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       sites.push({ cid, lid, lat, lng, team: team.map(([a, b]) => P_(a, b).sid), from });
     }
     const office = (await q("SELECT id, lat, lng FROM locations WHERE kind='office' AND active ORDER BY id LIMIT 1")).rows[0];
+
+    // probation & confirmation cases at each stage
+    const rnd = () => 3 + Math.floor(R() * 3);
+    const formOf = (by, rec = 'confirm') => ({ ratings: Object.fromEntries(['Technical knowledge', 'Quality of work', 'Meeting deadlines', 'Attendance & punctuality', 'Communication', 'Teamwork', 'Integrity & professional conduct'].map(k => [k, rnd()])),
+      average: 4.1, strengths: 'Quick learner, reliable on field work', improvements: 'Documentation could be more concise', comments: 'Performed well during probation.', recommendation: rec, extend_months: null, by });
+    const endOf = doj => { const x = new Date(doj + 'T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + 3); x.setUTCDate(x.getUTCDate() - 1); return ymd(x); };
+    const dayAfter = d => ymd(new Date(new Date(d + 'T00:00:00Z').getTime() + 864e5));
+    const pp = n => people.find(p => p.name === n);
+    const letterOf = (p, signerName, seq) => ({ number: `CONF/${today.slice(0, 4)}/${String(seq).padStart(3, '0')}`, date: today, effective_date: dayAfter(endOf(p.doj)), firm: S.firmName || 'Audit Firm', signer_name: signerName,
+      to: { name: p.name, code: null, designation: PEOPLE.flat().find(x => x[0] === p.name)[4], section: `${partners[p.pi].name} › ${PEOPLE[p.pi][p.k][3]}`, doj: p.doj }, pf: { employee_pct: P.pf_employee_pct, employer_pct: P.pf_employer_pct, base: P.pf_base } });
+    const mk = async (p, track, status, extra = {}) => {
+      const codeRow = (await q('SELECT code FROM staff WHERE id=$1', [p.sid])).rows[0];
+      if (extra.letter) extra.letter.to.code = codeRow.code;
+      return (await q(`INSERT INTO probation_cases(staff_id, track, probation_end, status, reviewer_id, signer_id, form, form_at, decision, letter, registration, pf)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [p.sid, track, endOf(p.doj), status, extra.reviewer || null, extra.signer || null, extra.form ? JSON.stringify(extra.form) : null, extra.form ? new Date() : null,
+        extra.decision ? JSON.stringify(extra.decision) : null, extra.letter ? JSON.stringify(extra.letter) : null, JSON.stringify(extra.registration || {}), extra.pf ? JSON.stringify(extra.pf) : null])).rows[0].id;
+    };
+    const mgrOf = p => P_(p.pi, 0).uid;
+    await mk(pp('Omer Shaikh'), 'employee', 'review', { reviewer: mgrOf(pp('Omer Shaikh')), signer: partnerUsers[pp('Omer Shaikh').pi] });
+    const hc = await mk(pp('Hamza Javed'), 'trainee', 'review', { reviewer: mgrOf(pp('Hamza Javed')) });
+    await q(`INSERT INTO appraisals(case_id, staff_id, client_id, client_name, engagement, period_from, period_to, appraiser_id, ratings, overall, strengths, improvements)
+      SELECT $1, $2, c.id, c.name, 'Year-end audit 2026', $3, $4, $5, $6, 'Good', 'Thorough with bank confirmations', 'Speed up on vouching' FROM clients c WHERE c.name LIKE 'Meridian%' LIMIT 1`,
+      [hc, pp('Hamza Javed').sid, pp('Hamza Javed').doj, today, mgrOf(pp('Hamza Javed')), JSON.stringify(Object.fromEntries(['Audit / technical knowledge', 'Working papers & documentation', "Understanding of the client's business", 'Time management', 'Dealing with the client', 'Professional attitude'].map(k => [k, rnd()])))]);
+    const kb = pp('Kiran Baig'), ms = pp('Mariam Siddiqui'), ty = pp('Talha Yousuf');
+    await mk(kb, 'employee', 'sign', { reviewer: mgrOf(kb), signer: partnerUsers[kb.pi], form: formOf('Rabia Anwar'), decision: { action: 'confirm', by: 'Asma Javed (HR Manager)', at: new Date().toISOString(), effective_date: dayAfter(endOf(kb.doj)) }, letter: letterOf(kb, PARTNERS[kb.pi].name, 1) });
+    const ml = letterOf(ms, PARTNERS[ms.pi].name, 2); Object.assign(ml, { signed_by: PARTNERS[ms.pi].name, signed_by_id: partnerUsers[ms.pi], signed_at: new Date().toISOString() });
+    await mk(ms, 'employee', 'pf', { reviewer: mgrOf(ms), signer: partnerUsers[ms.pi], form: formOf('Usman Tariq'), decision: { action: 'confirm', by: 'Asma Javed (HR Manager)', at: new Date().toISOString(), effective_date: dayAfter(endOf(ms.doj)) }, letter: ml, pf: { requested_at: new Date().toISOString() } });
+    await q(`UPDATE staff SET data = data || jsonb_build_object('confirmed_on', $2::text, 'contract', (data->'contract') || '{"status":"Permanent"}'::jsonb) WHERE id=$1`, [ms.sid, dayAfter(endOf(ms.doj))]);
+    await mk(ty, 'trainee', 'registration', { reviewer: mgrOf(ty), form: formOf('Rabia Anwar'), decision: { action: 'confirm', by: 'Asma Javed (HR Manager)', at: new Date().toISOString(), effective_date: dayAfter(endOf(ty.doj)) },
+      registration: { started_on: today, steps: [{ title: 'Documents prepared', done: true, date: today, by: 'Sana Khalid (HR Officer)' }, { title: 'Submitted to ICAP', done: false }, { title: 'Registered with ICAP', done: false }] } });
+    await q(`UPDATE staff SET data = data || jsonb_build_object('probation_cleared_on', $2::text) WHERE id=$1`, [ty.sid, dayAfter(endOf(ty.doj))]);
 
     // leave (approved, one pending, one unpaid) — kept off attendance days
     const lt = Object.fromEntries((await q('SELECT id, name FROM leave_types')).rows.map(r => [r.name, r.id]));
@@ -253,6 +295,6 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     await log(req.user, 'demo', null, 'demo data loaded', `${people.length} staff, ${CLIENTS.length} clients, ${days.length} working days of attendance`);
     res.json({ staff: people.length, clients: CLIENTS.length, days: days.length, password: DEMO_PASSWORD,
-      logins: people.filter(p => p.k <= 1).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Asma Javed (HR Manager — approves forms)', email: 'hr.manager@' + DOMAIN, role: 'hrmanager' }, { name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Areeba Shah (CA trainee — form waiting for approval)', email: 'areeba.shah@' + DOMAIN, role: 'joiner' }, { name: 'Noman Akhtar (new joiner — still filling)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
+      logins: people.filter(p => p.k <= 1 || REL[p.name]).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Kamran Haider (partner — signs letters)', email: 'kamran.haider@' + DOMAIN, role: 'manager' }, { name: 'Saad Mirza (partner — Kiran\'s letter to sign)', email: 'saad.mirza@' + DOMAIN, role: 'manager' }, { name: 'Asma Javed (HR Manager — approves forms)', email: 'hr.manager@' + DOMAIN, role: 'hrmanager' }, { name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Areeba Shah (CA trainee — form waiting for approval)', email: 'areeba.shah@' + DOMAIN, role: 'joiner' }, { name: 'Noman Akhtar (new joiner — still filling)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
   }));
 };

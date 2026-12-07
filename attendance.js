@@ -59,12 +59,12 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     res.json(ps.map(p => ({ ...p, subs: ss.filter(s => s.partner_id === p.id) })));
   }));
   app.post('/api/org/partners', hr, wrap(async (req, res) => {
-    const { id, name, head_name, sort_order, active } = req.body || {};
+    const { id, name, head_name, sort_order, active, signatory_user_id } = req.body || {};
     if (!String(name || '').trim()) return bad(res, 'Name is required');
     try {
-      if (id) await q('UPDATE partners SET name=$1, head_name=$2, sort_order=$3, active=$4 WHERE id=$5', [name.trim(), head_name || '', +sort_order || 10, active !== false, id]);
+      if (id) await q('UPDATE partners SET name=$1, head_name=$2, sort_order=$3, active=$4, signatory_user_id=$6 WHERE id=$5', [name.trim(), head_name || '', +sort_order || 10, active !== false, id, signatory_user_id || null]);
       else {
-        const p = (await q('INSERT INTO partners(name, head_name, sort_order) VALUES($1,$2,$3) RETURNING id', [name.trim(), head_name || '', +sort_order || 10])).rows[0];
+        const p = (await q('INSERT INTO partners(name, head_name, sort_order, signatory_user_id) VALUES($1,$2,$3,$4) RETURNING id', [name.trim(), head_name || '', +sort_order || 10, signatory_user_id || null])).rows[0];
         for (const s of DEFAULT_SUBS) await q('INSERT INTO subsections(partner_id, name) VALUES($1,$2)', [p.id, s]);
       }
     } catch (e) { if (e.code === '23505') return bad(res, 'That name is already used'); throw e; }
