@@ -252,58 +252,138 @@ async function vDash() {
     <a class="card kpi" href="#approvals"><b>${d.teamClaims}</b><span class="muted small">Claims to approve</span></a>
     <a class="card kpi" href="#staff"><b>${d.teamSize}</b><span class="muted small">People reporting to you</span></a></div>`, 'dash');
   }
-  const [staff, tk] = await Promise.all([api('GET', '/api/staff'), api('GET', '/api/tasks')]);
-  const topT = tk.tasks.filter(t => t.mine).slice(0, 5);
-  const open = staff.filter(s => ['Draft', 'Submitted', 'In progress'].includes(s.status)).sort((a, b) => (a.doj || '').localeCompare(b.doj || ''));
-  const hour = new Date().getHours(), diff = d.total - d.lastMonthTotal;
-  const catCol = { employee: 'var(--c2)', ca_trainee: 'var(--p)', acca: 'var(--c3)' };
-  const cmax = Math.max(1, ...d.byCategory.map(x => x.n));
-  const curM = new Date().toISOString().slice(0, 7), attNow = d.attRate.find(x => x.month === curM)?.rate || 0;
-  const att = d.attRate.map(x => ({ label: x.label, value: x.rate, tip: x.rate + '%', hi: x.month === curM }));
-  const subs = d.bySub.slice(0, 7), smax = Math.max(1, ...subs.map(x => x.n));
-  const pend = tk.counts.tasks, over = tk.counts.overdue;
-  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!</h1><p class="muted">Here's what's happening across the firm today.</p></div>
-  <div class="acts"><span class="chip">${icon('cal')}${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div></div>
+  return vDashLive();
+}
+let dashF = { partner: '', months: 6, metric: 'rate', who: 'missing', work: 'sub', appr: 'leave' }, dashTimer = null, DASH = null;
+const TODAY_T = { in: ['In office / on site', 'var(--ok)'], late: ['Late', 'var(--warn)'], missing: ['Not marked', 'var(--bad)'], leave: ['On leave', 'var(--c6)'], client: ['At clients', 'var(--p)'] };
+async function vDashLive(silent) {
+  if (!silent) loading('dash');
+  const [d, tk] = await Promise.all([api('GET', `/api/dashboard/live?months=${dashF.months}${dashF.partner ? '&partner=' + dashF.partner : ''}`), api('GET', '/api/tasks')]);
+  DASH = d; if (location.hash.replace('#', '') && !location.hash.startsWith('#dash')) return;
+  const act = d.people.filter(p => p.today !== 'joining'), present = act.filter(p => ['in', 'late'].includes(p.today)), expected = act.filter(p => p.today !== 'leave').length;
+  const by = k => act.filter(p => k === 'client' ? p.client && p.today !== 'leave' : p.today === k);
+  const joining = d.people.filter(p => p.today === 'joining'), diff = act.length - d.lastMonthTotal;
+  const cats = ['employee', 'ca_trainee', 'acca'].map(c => [c, act.filter(p => p.category === c).length]);
+  const hour = new Date().getHours(), curM = d.today.slice(0, 7);
+  const tasks = tk.tasks.filter(t => !dashF.partner || true), over = tk.counts.overdue;
+  const metric = { rate: ['Attendance rate', x => x.rate, x => x.rate + '%', 100, ['100%', '75%', '50%', '25%', '0%'], x => `${x.marked} check-ins · ${x.late} late`],
+    late: ['Late arrivals', x => x.late, x => x.late + ' late', null, null, x => `${x.marked} check-ins`],
+    moves: ['Joiners', x => x.joiners, x => `${x.joiners} joined`, null, null, x => `${x.leavers} left`] }[dashF.metric];
+  const mvals = d.attRate.map(metric[1]), mmax = metric[3] || Math.max(4, ...mvals), ylab = metric[4] || [mmax, Math.round(mmax * .75), Math.round(mmax / 2), Math.round(mmax / 4), 0];
+  const wkey = { sub: p => p.sub, cat: p => catName(p.category), partner: p => p.partner }[dashF.work];
+  const buckets = [...new Set(act.map(wkey))].map(k => ({ k, list: act.filter(p => wkey(p) === k) })).sort((a, b) => b.list.length - a.list.length);
+  const bmax = Math.max(1, ...buckets.map(b => b.list.length));
+  const grp = d.groups.find(g => String(g.id) === String(dashF.partner));
+  const apprList = dashF.appr === 'leave' ? d.leave : d.claims;
+  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!</h1><p class="muted">${grp ? `Showing <b>${esc(grp.name)}</b>` : 'Whole firm'} · <span class="live"><i></i>Live</span> <span id="upd">updated just now</span></p></div>
+   <div class="acts"><button class="btn ghost sm" id="refr" title="Refresh now">↻ Refresh</button><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div></div>
+  <div class="tabs sx" style="margin-bottom:16px;max-width:100%">${[['', 'All groups'], ...d.groups.map(g => [String(g.id), g.name])].map(([k, t]) => `<button class="${String(dashF.partner) === k ? 'on' : ''}" data-dp="${k}">${esc(t)}</button>`).join('')}</div>
   <div class="grid g4">
-   <div class="card ktile"><div class="cardhd"><h3>Total staff</h3><a class="arrow" href="#staff" aria-label="Staff">${icon('arrow')}</a></div>
-    <div class="row2"><div><div class="num">${d.total}</div><div class="sub">Last month ${d.lastMonthTotal} ${diff ? `<span class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '↑ +' : '↓ '}${diff}</span>` : ''}</div></div>
-    <div class="blocks" title="${d.byCategory.map(c => `${catName(c.category)}: ${c.n}`).join(' · ')}">${d.byCategory.map(c => `<i style="height:${Math.max(14, c.n / cmax * 48)}px;background:${catCol[c.category] || 'var(--c4)'}"></i>`).join('')}</div></div></div>
-   <div class="card ktile"><div class="cardhd"><h3>Joining this month</h3><a class="arrow" href="#onboard" aria-label="Onboarding">${icon('arrow')}</a></div>
-    <div class="row2"><div><div class="num">${d.joining}</div><div class="sub">${d.submitted} form${d.submitted === 1 ? '' : 's'} awaiting approval</div></div>${gauge(d.onboarding ? (d.onboarding - d.submitted) / d.onboarding : 1, d.onboarding + ' open')}</div></div>
-   <div class="card ktile"><div class="cardhd"><h3>On leave today</h3><a class="arrow" href="#leave" aria-label="Leave">${icon('arrow')}</a></div>
-    <div class="row2"><div><div class="num">${String(d.onLeaveToday.length).padStart(2, '0')}</div><div class="sub">${d.leavePending} request${d.leavePending === 1 ? '' : 's'} pending</div></div>
-    <div class="minibars">${d.attRate.map(x => `<i class="${x.month === curM ? 'hi' : ''}" style="height:${Math.max(6, x.rate / 100 * 48)}px"></i>`).join('')}</div></div></div>
-   <a class="card ktile" href="#tasks"><div class="cardhd"><h3>Pending tasks</h3><span class="arrow">${icon('arrow')}</span></div>
-    <div class="row2"><div><div class="num">${pend}</div><div class="sub">${over ? `<span class="down">${over} overdue</span>` : 'Nothing overdue'} · ${d.claimsPending} claim${d.claimsPending === 1 ? '' : 's'}</div></div>${gauge(pend ? 1 - over / pend : 1, over ? 'overdue' : 'on time', over ? 'var(--bad)' : 'var(--p)')}</div></a></div>
+   <button class="card ktile tbtn" data-k="head"><div class="cardhd"><h3>Headcount</h3><span class="arrow">${icon('arrow')}</span></div>
+    <div class="row2"><div><div class="num" data-count="${act.length}">${act.length}</div><div class="sub">Last month ${d.lastMonthTotal} ${diff ? `<span class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '↑ +' : '↓ '}${diff}</span>` : ''}${joining.length ? ` · ${joining.length} joining` : ''}</div></div>
+    <div class="blocks" title="${cats.map(([c, n]) => `${catName(c)}: ${n}`).join(' · ')}">${cats.map(([c, n], i) => `<i style="height:${Math.max(10, n / Math.max(1, ...cats.map(x => x[1])) * 48)}px;background:${['var(--c2)', 'var(--p)', 'var(--c3)'][i]}"></i>`).join('')}</div></div></button>
+   <button class="card ktile tbtn" data-k="present"><div class="cardhd"><h3>Present today</h3><span class="arrow">${icon('arrow')}</span></div>
+    <div class="row2"><div><div class="num"><span data-count="${present.length}">${present.length}</span><span style="font-size:20px;color:var(--mute)">/${expected}</span></div><div class="sub">${d.non_working ? esc(d.non_working) : `${by('late').length} late · <span class="${by('missing').length ? 'down' : ''}">${by('missing').length} not marked</span>`}</div></div>${gauge(expected ? present.length / expected : 0, expected ? Math.round(present.length / expected * 100) + '%' : '—')}</div></button>
+   <button class="card ktile tbtn" data-k="appr"><div class="cardhd"><h3>Waiting for approval</h3><span class="arrow">${icon('arrow')}</span></div>
+    <div class="row2"><div><div class="num" data-count="${d.leave.length + d.claims.length}">${d.leave.length + d.claims.length}</div><div class="sub">${d.leave.length} leave · ${d.claims.length} claims · ${rs(d.claims.reduce((a, c) => a + c.amount, 0))}</div></div>
+    <div class="minibars">${d.attRate.map(x => `<i class="${x.month === curM ? 'hi' : ''}" style="height:${Math.max(6, x.rate / 100 * 48)}px"></i>`).join('')}</div></div></button>
+   <button class="card ktile tbtn" data-k="tasks"><div class="cardhd"><h3>Pending tasks</h3><span class="arrow">${icon('arrow')}</span></div>
+    <div class="row2"><div><div class="num" data-count="${tk.counts.tasks}">${tk.counts.tasks}</div><div class="sub">${over ? `<span class="down">${over} overdue</span>` : 'Nothing overdue'} · ${tk.counts.mine} for you</div></div>${gauge(tk.counts.tasks ? 1 - over / tk.counts.tasks : 1, over ? 'overdue' : 'on time', over ? 'var(--bad)' : 'var(--p)')}</div></button></div>
 
   <div class="grid g21" style="margin-top:14px">
-   <div class="card"><div class="cardhd"><div><h2>Attendance rate</h2><p class="small muted" style="margin:2px 0 0">Share of staff marking attendance on working days · ${attNow}% this month · ${d.markedToday} marked today</p></div><a class="arrow" href="#attendance">${icon('arrow')}</a></div>
-    ${colChart(att, 100, ['100%', '75%', '50%', '25%', '0%'])}</div>
-   <div class="card"><div class="cardhd"><div><h2>Workforce summary</h2><p class="small muted" style="margin:2px 0 0">Staff by department</p></div><a class="arrow" href="#staff">${icon('arrow')}</a></div>
-    ${colChart(subs.map((x, k) => ({ label: x.sub, value: x.n, tip: x.n, hi: k === 0 })), smax, [smax, Math.round(smax * .75), Math.round(smax / 2), Math.round(smax / 4), 0])}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${d.bySection.map(x => `<span class="pill soft">${esc(x.section)} · ${x.n}</span>`).join('')}</div></div></div>
+   <div class="card"><div class="cardhd"><div><h2>${metric[0]}</h2><p class="small muted" style="margin:2px 0 0">Hover a bar for details · click it to see that month</p></div>
+     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><div class="tabs mini">${[['rate', 'Rate'], ['late', 'Late'], ['moves', 'Joiners']].map(([k, t]) => `<button class="${dashF.metric === k ? 'on' : ''}" data-dm="${k}">${t}</button>`).join('')}</div><div class="tabs mini">${[6, 12].map(n => `<button class="${dashF.months === n ? 'on' : ''}" data-dmo="${n}">${n}m</button>`).join('')}</div></div></div>
+    ${colChart(d.attRate.map(x => ({ label: x.label, value: metric[1](x), tip: metric[2](x), sub: metric[5](x), hi: x.month === curM })), mmax, ylab, { click: true, id: 'attc' })}</div>
+   <div class="card"><div class="cardhd"><div><h2>Today</h2><p class="small muted" style="margin:2px 0 0">${d.non_working ? esc(d.non_working) : `Office starts ${esc(d.start_time)}`} · tap a person to open their file</p></div><a class="arrow" href="#attendance">${icon('arrow')}</a></div>
+    <div class="tabs mini sx" style="margin:8px 0 10px">${Object.entries(TODAY_T).map(([k, [t, c]]) => `<button class="${dashF.who === k ? 'on' : ''}" data-dw="${k}"><i class="dot" style="background:${c}"></i>${t} ${by(k).length}</button>`).join('')}</div>
+    <div class="faces">${by(dashF.who).map(p => `<a class="face" href="#staff-${p.id}" title="${esc(p.name)}">${avatar(p.name, '', p.photo ? '/api/files/' + p.photo : '')}<b>${esc(p.name.split(' ')[0])}</b><span>${esc(dashF.who === 'leave' ? p.on_leave : dashF.who === 'client' ? (p.client || '').split(' ')[0] : p.in_time ? p.in_time + (p.out_time ? '–' + p.out_time : '') : p.sub)}</span></a>`).join('') || '<p class="muted">No one here.</p>'}</div></div></div>
+
+  <div class="grid g21" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><div><h2>Workforce</h2><p class="small muted" style="margin:2px 0 0">Click a bar to see who</p></div><div class="tabs mini">${[['sub', 'Department'], ['cat', 'Category'], ['partner', 'Partner']].map(([k, t]) => `<button class="${dashF.work === k ? 'on' : ''}" data-dwk="${k}">${t}</button>`).join('')}</div></div>
+    ${colChart(buckets.slice(0, 8).map((b, i) => ({ label: b.k, value: b.list.length, tip: b.list.length + ' people', sub: `${b.list.filter(p => p.category !== 'employee').length} trainees`, hi: i === 0 })), bmax, [bmax, '', Math.round(bmax / 2), '', 0], { click: true, id: 'wkc' })}</div>
+   <div class="card" id="apprcard"><div class="cardhd"><h2>Approve now</h2><div class="tabs mini">${[['leave', `Leave ${d.leave.length}`], ['claims', `Claims ${d.claims.length}`]].map(([k, t]) => `<button class="${dashF.appr === k ? 'on' : ''}" data-da="${k}">${t}</button>`).join('')}</div></div>
+    <div id="apprl">${apprList.map(x => dashF.appr === 'leave'
+      ? `<div class="prow" data-row="l${x.id}">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)}</b><span>${esc(x.type)} · ${esc(x.f)}${x.t !== x.f ? '–' + esc(x.t) : ''} · ${x.days} d${x.with_name ? ' · head: ' + esc(x.with_name) : ''}</span></div><span class="qa"><button class="ok" data-ok="l${x.id}" title="Approve" aria-label="Approve">✓</button><button class="no" data-no="l${x.id}" title="Reject" aria-label="Reject">✕</button></span></div>`
+      : `<div class="prow" data-row="c${x.id}">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)} · ${rs(x.amount)}</b><span>${esc(x.category)} · ${esc(x.d)}${x.status === 'Manager approved' ? ' · manager approved' : ''}${x.receipt_file_id ? ` · <a href="/api/files/${x.receipt_file_id}" target="_blank" rel="noopener">receipt</a>` : ''}</span></div><span class="qa"><button class="ok" data-ok="c${x.id}" title="Approve" aria-label="Approve">✓</button><button class="no" data-no="c${x.id}" title="Reject" aria-label="Reject">✕</button></span></div>`).join('') || '<p class="muted">Nothing waiting. 🎉</p>'}</div></div></div>
 
   <div class="grid g3" style="margin-top:14px">
-   <div class="card"><div class="cardhd"><h2>Upcoming birthdays</h2><a class="arrow" href="#staff">${icon('arrow')}</a></div>
-    ${d.birthdays.map(b => `<a class="prow" href="#staff-${b.id}" style="color:inherit;text-decoration:none">${avatar(b.name, 'sm')}<div class="t"><b>${esc(b.name)}</b><span>${esc(b.designation || '')}</span></div><span class="datepill">${b.days_to === 0 ? 'Today 🎉' : new Date('2000' + b.dob.slice(4) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></a>`).join('') || '<p class="muted">No dates of birth on file.</p>'}</div>
-   <div class="card"><div class="cardhd"><h2>Payroll status</h2><a class="arrow" href="#payroll">${icon('arrow')}</a></div>
-    ${d.payRuns.map((r, k) => `<a class="prow" href="#payroll-${r.id}" style="color:inherit;text-decoration:none"><span class="av sm" style="background:${k ? 'var(--p3)' : 'var(--p)'};color:${k ? 'var(--p)' : '#fff'}">${icon('wallet')}</span><div class="t"><b>${esc(r.month)}</b><span>${r.n} staff</span></div><div style="text-align:right">${k === 0 ? `<div class="bigamt" style="font-size:20px">${rs(r.net)}</div>` : `<div class="small">${rs(r.net)}</div>`}${runPill(r.status)}</div></a>`).join('') || '<p class="muted">No payroll yet.</p>'}</div>
-   <div class="card"><div class="cardhd"><h2>Pending leave requests</h2><a class="arrow" href="#leave">${icon('arrow')}</a></div>
-    ${d.leaveList.map(l => `<a class="prow" href="#leave" style="color:inherit;text-decoration:none">${avatar(l.name, 'sm')}<div class="t"><b>${esc(l.name)}</b><span>${esc(l.type)} · ${l.days} day${+l.days === 1 ? '' : 's'}</span></div><span class="datepill">${esc(l.f)}${l.t !== l.f ? ' – ' + esc(l.t) : ''}</span></a>`).join('') || '<p class="muted">No leave waiting for approval.</p>'}
-    ${d.onLeaveToday.length ? `<div class="sec">On leave today</div>${d.onLeaveToday.map(x => `<div class="prow">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)}</b><span>${esc(x.type)}</span></div></div>`).join('')}` : ''}</div></div>
-
-  <div class="grid g2" style="margin-top:14px">
-   <div class="card"><div class="cardhd"><h2>Your pending tasks ${over ? `<span class="pill bad">${over} overdue</span>` : ''}</h2><a class="arrow" href="#tasks">${icon('arrow')}</a></div>
-    <div class="tasklist">${topT.map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div><div class="tags">${t.owner ? `<span class="pill soft">With: ${esc(t.owner.name)}</span>` : ''}<span class="go">›</span></div></a>`).join('') || '<p class="muted">Nothing pending. All caught up.</p>'}</div></div>
-   <div class="card"><div class="cardhd"><h2>Open onboarding files</h2><a class="arrow" href="#onboard">${icon('arrow')}</a></div>
-    ${open.length ? open.slice(0, 6).map(s => `<a class="prow" href="#staff-${s.id}" style="color:inherit;text-decoration:none">${avatar(s.personal?.name || '?', 'sm')}<div class="t"><b>${esc(s.personal?.name || 'Unnamed')}</b><span>${esc(catName(s.category))} · ${esc(pending(s)[0] || s.status)}</span></div><div style="width:110px"><div class="bar"><i style="width:${pct(s)}%"></i></div><div class="small muted right">${pct(s)}%</div></div></a>`).join('') : '<p class="muted">No open files.</p>'}</div></div>`, 'dash');
+   <div class="card"><div class="cardhd"><h2>Upcoming birthdays</h2></div>${d.birthdays.map(b => `<a class="prow" href="#staff-${b.id}" style="color:inherit;text-decoration:none">${avatar(b.name, 'sm')}<div class="t"><b>${esc(b.name)}</b><span>${esc(b.designation || '')}</span></div><span class="datepill">${b.days_to === 0 ? 'Today 🎉' : b.days_to <= 7 ? `in ${b.days_to} d` : new Date('2000' + b.dob.slice(4) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></a>`).join('') || '<p class="muted">No dates of birth on file.</p>'}</div>
+   <div class="card"><div class="cardhd"><h2>Payroll</h2><a class="arrow" href="#payroll">${icon('arrow')}</a></div>${d.payRuns.map((r, k) => `<a class="prow" href="#payroll-${r.id}" style="color:inherit;text-decoration:none"><span class="av sm" style="background:${k ? 'var(--p3)' : 'var(--p)'};color:${k ? 'var(--p)' : '#fff'}">${icon('wallet')}</span><div class="t"><b>${esc(r.month)}</b><span>${r.n} staff</span></div><div style="text-align:right"><div class="small"><b>${rs(r.net)}</b></div>${runPill(r.status)}</div></a>`).join('') || '<p class="muted">No payroll yet.</p>'}</div>
+   <div class="card"><div class="cardhd"><h2>Your tasks ${over ? `<span class="pill bad">${over} overdue</span>` : ''}</h2><a class="arrow" href="#tasks">${icon('arrow')}</a></div>
+    <div class="tasklist">${tk.tasks.filter(t => t.mine).slice(0, 5).map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${t.owner ? 'With ' + esc(t.owner.name) : esc(t.detail || '')}</div></div><span class="go">›</span></a>`).join('') || '<p class="muted">All caught up.</p>'}</div></div></div>`, 'dash');
+  countUp($('main'));
+  // interactions
   $('#invite').onclick = inviteJoiner;
+  $('#refr').onclick = () => vDashLive(true).then(() => toast('Updated'));
+  $$('[data-dp]').forEach(b => b.onclick = () => { dashF.partner = b.dataset.dp; vDashLive(true); });
+  $$('[data-dm]').forEach(b => b.onclick = () => { dashF.metric = b.dataset.dm; vDashLive(true); });
+  $$('[data-dmo]').forEach(b => b.onclick = () => { dashF.months = +b.dataset.dmo; vDashLive(true); });
+  $$('[data-dw]').forEach(b => b.onclick = () => { dashF.who = b.dataset.dw; vDashLive(true); });
+  $$('[data-dwk]').forEach(b => b.onclick = () => { dashF.work = b.dataset.dwk; vDashLive(true); });
+  $$('[data-da]').forEach(b => b.onclick = () => { dashF.appr = b.dataset.da; vDashLive(true); });
+  onBars('#attc', i => dashMonth(d.attRate[i]));
+  onBars('#wkc', i => { const b = buckets[i]; drawer(`${esc(b.k)} · ${b.list.length} people`, `<input class="dsearch" placeholder="Search…">${b.list.map(p => personRow({ ...p, extra: `<span class="pill" style="${CATPILL[p.category] || ''}">${esc(catName(p.category))}</span>` })).join('')}`, dsearch); });
+  $$('[data-k]').forEach(b => b.onclick = () => dashTile(b.dataset.k, { d, tk, act, by, cats, joining }));
+  const decide = async (key, action, comment) => {
+    const row = $(`[data-row="${key}"]`); row?.classList.add('going');
+    try { await api('POST', key[0] === 'l' ? `/api/leave/requests/${key.slice(1)}/decide` : `/api/reimb/${key.slice(1)}/decide`, { action, comment }); toast(action === 'approve' ? 'Approved' : 'Rejected'); setTimeout(() => vDashLive(true), 250); }
+    catch (e) { row?.classList.remove('going'); toast(e.message); }
+  };
+  $$('[data-ok]').forEach(b => b.onclick = () => decide(b.dataset.ok, 'approve'));
+  $$('[data-no]').forEach(b => b.onclick = () => modal(`<h2>Reject</h2><label class="f">Reason (shown to the person)<input id="rr" required></label><div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="ry">Reject</button></div>`,
+    (m, close) => m.querySelector('#ry').onclick = () => { const v = m.querySelector('#rr').value.trim(); if (!v) return toast('Give a short reason'); close(); decide(b.dataset.no, 'reject', v); }));
+  // live: refresh every minute while the dashboard is open and nothing is being edited
+  const born = Date.now(); clearInterval(dashTimer);
+  dashTimer = setInterval(() => {
+    if (!(location.hash === '' || location.hash.startsWith('#dash')) || PORTAL !== 'admin') { clearInterval(dashTimer); return; }
+    const s = Math.round((Date.now() - born) / 1000); if ($('#upd')) $('#upd').textContent = s < 60 ? `updated ${s}s ago` : `updated ${Math.floor(s / 60)} min ago`;
+    if (s >= 60 && document.visibilityState === 'visible' && !$('.modal,.drawer') && !document.activeElement?.matches('input,select,textarea')) vDashLive(true);
+  }, 5000);
+}
+function dsearch(body) { const i = body.querySelector('.dsearch'); if (i) i.oninput = () => body.querySelectorAll('.prow').forEach(r => r.hidden = !r.textContent.toLowerCase().includes(i.value.toLowerCase())); }
+async function dashMonth(m) {
+  const r = await api('GET', `/api/reports/attendance?month=${m.month}${dashF.partner ? '&partner=' + dashF.partner : ''}`);
+  const rows = r.rows.slice().sort((a, b) => b.absent - a.absent || b.late - a.late);
+  drawer(`${new Date(m.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`, `<div class="grid g3" style="margin-bottom:12px"><div class="mini-k"><b>${m.rate}%</b><span>attendance</span></div><div class="mini-k"><b>${m.late}</b><span>late arrivals</span></div><div class="mini-k"><b>${m.joiners}/${m.leavers}</b><span>joined / left</span></div></div>
+   <input class="dsearch" placeholder="Search…">${rows.map(x => `<div class="prow">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)}</b><span>${x.present}/${x.working} days · ${x.late} late · ${x.leave} leave · ${x.hours} h</span></div>${x.absent ? `<span class="pill bad">${x.absent} absent</span>` : '<span class="pill ok">Full</span>'}</div>`).join('')}
+   <a class="btn ghost" style="margin-top:12px;width:100%" href="#reports">Open the full attendance report</a>`, dsearch);
+}
+function dashTile(k, { d, tk, act, by, cats, joining }) {
+  if (k === 'head') drawer(`Headcount · ${act.length}`, `<div class="grid g3" style="margin-bottom:12px">${cats.map(([c, n]) => `<div class="mini-k"><b>${n}</b><span>${esc(catName(c))}</span></div>`).join('')}</div><input class="dsearch" placeholder="Search name, department…">
+    ${joining.length ? `<div class="sec">Joining (${joining.length})</div>${joining.map(p => personRow({ ...p, extra: '<span class="pill warn">Joining</span>' })).join('')}<div class="sec">On file</div>` : ''}${act.map(p => personRow({ ...p, extra: `<span class="pill" style="${CATPILL[p.category] || ''}">${esc(catName(p.category))}</span>` })).join('')}`, dsearch);
+  if (k === 'present') drawer('Today', Object.keys(TODAY_T).filter(t => t !== 'client').map(t => `<div class="sec">${TODAY_T[t][0]} (${by(t).length})</div>${by(t).map(p => personRow({ ...p, extra: `<span class="small muted nowrap">${esc(p.in_time ? p.in_time + (p.place ? ' · ' + p.place : '') : p.on_leave || '')}</span>` })).join('') || '<p class="muted small">None</p>'}`).join(''));
+  if (k === 'appr') { $('#apprcard').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#apprcard').classList.add('flash'); setTimeout(() => $('#apprcard')?.classList.remove('flash'), 1200); }
+  if (k === 'tasks') { const draw = (body, mine) => { body.innerHTML = `<div class="tabs mini" style="margin-bottom:10px"><button class="${mine ? 'on' : ''}" data-tm="1">For you ${tk.counts.mine}</button><button class="${mine ? '' : 'on'}" data-tm="0">Everything ${tk.counts.tasks}</button></div><div class="tasklist">${tk.tasks.filter(t => !mine || t.mine).map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}${t.owner ? ' · with ' + esc(t.owner.name) : ''}</div></div><span class="go">›</span></a>`).join('') || '<p class="muted">Nothing.</p>'}</div><a class="btn ghost" style="width:100%;margin-top:12px" href="#tasks">Open Pending tasks</a>`;
+      body.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => draw(body, b.dataset.tm === '1')); };
+    drawer('Pending tasks', '', body => draw(body, true)); }
 }
 // column chart: [{label, value, tip, hi, vlab}] with y labels top→bottom
-function colChart(rows, max, ylab) {
-  return `<div class="cols"><div class="yax">${ylab.map(y => `<span>${y}</span>`).join('')}</div><div class="plot">${rows.map(r => `<div class="col ${r.hi ? 'hi' : ''}" title="${esc(r.label)}: ${esc(r.tip ?? r.value)}"><div class="bk"></div>${r.vlab ? `<span class="vlab">${esc(r.vlab)}</span>` : `<div class="fg" style="height:${Math.max(2, (r.value || 0) / (max || 1) * 100)}%"></div>`}${r.hi && !r.vlab ? `<span class="tip">${esc(r.tip ?? r.value)}</span>` : ''}</div>`).join('')}</div>
+function colChart(rows, max, ylab, opts = {}) {
+  return `<div class="cols ${opts.click ? 'clickable' : ''}" ${opts.id ? `id="${opts.id}"` : ''}><div class="yax">${ylab.map(y => `<span>${y}</span>`).join('')}</div><div class="plot">${rows.map((r, i) => `<div class="col ${r.hi ? 'hi' : ''}" data-ci="${i}" tabindex="${opts.click ? 0 : -1}" aria-label="${esc(r.label)}: ${esc(r.tip ?? r.value)}"><div class="bk"></div>${r.vlab ? `<span class="vlab">${esc(r.vlab)}</span>` : `<div class="fg grow" style="--h:${Math.max(2, (r.value || 0) / (max || 1) * 100)}%"></div>`}${!r.vlab ? `<span class="tip">${esc(r.tip ?? r.value)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>` : ''}</div>`).join('')}</div>
    <div class="xax">${rows.map(r => `<span title="${esc(r.label)}">${esc(r.label.length > 10 ? r.label.slice(0, 9) + '…' : r.label)}</span>`).join('')}</div></div>`;
 }
+// click / Enter on a bar → fn(index)
+function onBars(sel, fn) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el) return; el.querySelectorAll('[data-ci]').forEach(c => { c.onclick = () => fn(+c.dataset.ci); c.onkeydown = e => { if (e.key === 'Enter') fn(+c.dataset.ci); }; }); }
+// side panel (a bottom sheet on phones)
+function drawer(title, html, onMount) {
+  $$('.drawer').forEach(d => d.remove());
+  const d = document.createElement('div'); d.className = 'drawer';
+  d.innerHTML = `<div class="dpanel" role="dialog" aria-label="${esc(title)}"><div class="dhead"><h2>${title}</h2><button class="arrow" data-dx aria-label="Close">✕</button></div><div class="dbody">${html}</div></div>`;
+  document.body.append(d); requestAnimationFrame(() => d.classList.add('open'));
+  const close = () => { d.classList.remove('open'); setTimeout(() => d.remove(), 220); document.removeEventListener('keydown', esc_); };
+  const esc_ = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-dx]') || e.target.closest('a[href^="#"]')) close(); });
+  onMount && onMount(d.querySelector('.dbody'), close); return d;
+}
+// numbers count up when a dashboard renders
+function countUp(root = document) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-count]').forEach(el => { const to = +el.dataset.count, t0 = performance.now(), dur = 650, fmt = el.dataset.fmt;
+    const step = now => { const k = Math.min(1, (now - t0) / dur), v = to * (1 - Math.pow(1 - k, 3)); el.textContent = fmt === 'rs' ? rs(v) : fmt === 'pct' ? Math.round(v) + '%' : Math.round(v).toLocaleString(); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+}
+const personRow = p => `<a class="prow" href="#staff-${p.id}" style="color:inherit;text-decoration:none">${avatar(p.name, 'sm', p.photo ? '/api/files/' + p.photo : '')}<div class="t"><b>${esc(p.name)}</b><span>${esc(p.designation || catName(p.category))} · ${esc(p.sub)}</span></div>${p.extra || ''}</a>`;
 // half-ring gauge (0..1)
 function gauge(f, label, color = 'var(--p)') {
   f = Math.max(0, Math.min(1, f || 0)); const L = Math.PI * 40;
@@ -934,7 +1014,7 @@ async function vPartner(gid) {
   <div class="grid g21" style="margin-top:14px">
    <div class="card"><div class="cardhd"><div><h2>Attendance rate</h2><p class="small muted" style="margin:2px 0 0">Your section, share of working days marked</p></div></div>${colChart(d.attRate.map(x => ({ label: x.label, value: x.rate, tip: x.rate + '%', hi: x.month === curM })), 100, ['100%', '75%', '50%', '25%', '0%'])}</div>
    <div class="card"><div class="cardhd"><div><h2>People by sub-section</h2><p class="small muted" style="margin:2px 0 0">${pFlt.cat ? esc(pFlt.cat === 'trainee' ? 'Trainees' : catName(pFlt.cat)) : 'Trainees and employees'}</p></div></div>
-    ${colChart(bySub.map(x => ({ label: x.sb, value: x.list.length, tip: x.list.length, hi: pFlt.sub ? x.sb === pFlt.sub : false })), smax, [smax, '', Math.round(smax / 2), '', 0])}
+    ${colChart(bySub.map(x => ({ label: x.sb, value: x.list.length, tip: x.list.length + ' people', sub: 'click to filter', hi: pFlt.sub ? x.sb === pFlt.sub : false })), smax, [smax, '', Math.round(smax / 2), '', 0], { click: true, id: 'psubc' })}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${bySub.map(x => `<span class="pill soft">${esc(x.sb)}: ${plural(x.list.filter(y => y.trainee).length, 'trainee')} · ${x.list.filter(y => !y.trainee).length} staff</span>`).join('')}</div></div></div>
   <div class="grid g3" style="margin-top:14px">
    <div class="card" id="pprob"><div class="cardhd"><h2>Probation & confirmation</h2>${PORTAL === 'emp' ? `<a class="arrow" href="#reviews">${icon('arrow')}</a>` : `<a class="arrow" href="#confirm">${icon('arrow')}</a>`}</div>
@@ -950,6 +1030,8 @@ async function vPartner(gid) {
     <td data-l="Code" class="code">${esc(x.code || '—')}</td><td data-l="Category"><span class="pill" style="${CATPILL[x.category] || ''}">${esc(catName(x.category))}</span></td><td data-l="Sub-section">${esc(x.sub)}</td><td data-l="Reporting to" class="small">${esc(x.manager || '—')}</td>
     <td data-l="Today">${today(x)}</td><td data-l="Client" class="small">${esc(x.client || '—')}</td><td data-l="Probation">${x.case_status && !['done', 'closed'].includes(x.case_status) ? `<span class="pill warn">${esc(x.case_label)}</span>` : x.status !== 'Completed' ? pill(x.status) : '<span class="small muted">Confirmed / cleared</span>'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No one matches.</td></tr>'}</tbody></table></div></div>`, nav);
   $$('[data-ps]').forEach(b => b.onclick = () => { pFlt.sub = b.dataset.ps; vPartner(gid); });
+  onBars('#psubc', i => { pFlt.sub = pFlt.sub === bySub[i].sb ? '' : bySub[i].sb; vPartner(gid); });
+  $$('main .ktile .num').forEach(n => { const v = parseInt(n.firstChild?.textContent); if (n.childNodes.length === 1 && !isNaN(v) && String(v) === n.textContent.trim().replace(/^0+(?=\d)/, '')) { n.dataset.count = v; } }); countUp($('main'));
   $$('[data-pc]').forEach(b => b.onclick = () => { pFlt.cat = b.dataset.pc; vPartner(gid); });
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   if ($('#pg')) $('#pg').onchange = e => { pFlt.sub = ''; location.hash = '#' + nav + (e.target.value ? '-' + e.target.value : ''); };

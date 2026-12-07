@@ -346,3 +346,35 @@ main svg:not(.gauge){max-width:24px;max-height:24px}
 @media print{[data-theme=dark]{--bg:#fff;--card:#fff;--ink:#1E1A24;--mute:#77717F;--line:#ECE8E1;--p:#4F2D7F}}
 [data-theme=dark] .cols .col .tip{color:#16121C}
 .tabs.sx button{flex:none}
+
+/* ---------- interactive dashboard ---------- */
+.tbtn{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s,border-color .15s}
+.tbtn:hover{transform:translateY(-2px);border-color:var(--p4);box-shadow:0 14px 30px -16px rgba(79,45,127,.35)}.tbtn:hover .arrow{background:var(--p);color:#fff;border-color:var(--p)}
+.live{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ok)}.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(46,139,87,.5)}70%{box-shadow:0 0 0 7px rgba(46,139,87,0)}100%{box-shadow:0 0 0 0 rgba(46,139,87,0)}}
+.tabs.mini{padding:3px;flex-wrap:nowrap}.tabs.mini button{min-height:30px;font-size:12px;padding:0 11px;flex:none;display:inline-flex;align-items:center;gap:5px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:250px;overflow:auto;padding:2px}
+.face{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:inherit;padding:8px 4px;border-radius:14px;text-align:center;transition:background .15s}
+.face:hover{background:var(--p3)}.face b{font-size:13px;font-weight:600}.face span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.qa{display:flex;gap:6px;flex:none}.qa button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:15px;font-weight:700}
+.qa .ok{color:var(--ok)}.qa .ok:hover{background:var(--ok);color:#fff;border-color:var(--ok)}.qa .no{color:var(--bad)}.qa .no:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+.prow.going{opacity:.35;transform:translateX(20px);transition:all .25s}
+.flash{animation:flash 1.2s}@keyframes flash{0%,100%{box-shadow:var(--shadow)}30%{box-shadow:0 0 0 4px var(--p4)}}
+/* charts: hover tooltips on every bar, bars grow in, clickable bars */
+.cols .col .tip{display:none;flex-direction:column;align-items:center;z-index:2;pointer-events:none}.cols .col .tip small{font-weight:500;opacity:.8;font-size:10px}
+.cols .col.hi .tip,.cols .col:hover .tip,.cols .col:focus .tip{display:flex}.cols .col:hover .tip~*{display:none}
+.cols .plot:hover .col.hi:not(:hover) .tip{display:none}
+.cols.clickable .col{cursor:pointer}.cols.clickable .col:hover .fg,.cols.clickable .col:focus .fg{filter:brightness(1.08);background:var(--p2)}.cols.clickable .col.hi:hover .fg{background:var(--p)}
+.cols .col:focus{outline:none}.cols .col:focus-visible .bk{box-shadow:0 0 0 2px var(--p2)}
+.fg.grow{height:var(--h);animation:grow .7s cubic-bezier(.2,.8,.2,1)}@keyframes grow{from{height:0}}
+@media (prefers-reduced-motion:reduce){.fg.grow{animation:none}.live i{animation:none}}
+/* drawer */
+.drawer{position:fixed;inset:0;z-index:58;background:rgba(30,20,45,0);transition:background .2s}.drawer.open{background:rgba(30,20,45,.35)}
+.dpanel{position:absolute;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--card);box-shadow:-20px 0 40px -20px rgba(30,20,45,.4);transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column;border-radius:24px 0 0 24px}
+.drawer.open .dpanel{transform:none}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 20px 10px;border-bottom:1px solid var(--line)}
+.dbody{padding:14px 20px 30px;overflow:auto}.dsearch{margin-bottom:8px;border-radius:999px}
+.mini-k{background:var(--p3);border-radius:14px;padding:10px 12px}.mini-k b{display:block;font-size:22px;font-weight:600}.mini-k span{font-size:12px;color:var(--mute)}
+@media(max-width:700px){.dpanel{top:auto;left:0;width:100%;max-height:86vh;border-radius:24px 24px 0 0;transform:translateY(100%)}}
+[data-theme=dark] .drawer.open{background:rgba(0,0,0,.55)}

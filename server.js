@@ -469,6 +469,47 @@ app.get('/api/dashboard', auth(), wrap(async (req, res) => {
   }
   res.json(out);
 }));
+// interactive HR dashboard: one call, filterable by partner group and period
+app.get('/api/dashboard/live', auth('hr'), wrap(async (req, res) => {
+  const P = +req.query.partner || null, months = Math.min(12, Math.max(3, +req.query.months || 6));
+  const PF = P ? `AND NULLIF(NULLIF(s.data->>'partner_id',''),'null')::int = ${P}` : '';
+  const t = (await q("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD') d")).rows[0].d, S = await settings();
+  const wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay()), hol = (await q('SELECT name FROM holidays WHERE date=$1', [t])).rows[0]?.name || null;
+  const startT = (S.attendance?.start_time || '09:00');
+  // everyone active, with today's status
+  const people = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->>'doj' doj,
+      coalesce(split_part(s.data->>'section',' › ',1),'Unassigned') partner, coalesce(nullif(split_part(s.data->>'section',' › ',2),''),'Other') sub,
+      (SELECT f.id FROM files f WHERE f.staff_id=s.id AND f.kind='photo' ORDER BY f.id DESC LIMIT 1) photo,
+      to_char(a.in_at AT TIME ZONE 'Asia/Karachi','HH24:MI') in_time, to_char(a.out_at AT TIME ZONE 'Asia/Karachi','HH24:MI') out_time, a.late, li.name place,
+      (SELECT lt.name FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.type_id WHERE lr.staff_id=s.id AND lr.status='Approved' AND $1::date BETWEEN lr.from_date AND lr.to_date LIMIT 1) on_leave,
+      (SELECT c.name FROM deployments d JOIN clients c ON c.id=d.client_id WHERE d.staff_id=s.id AND $1::date BETWEEN d.from_date AND d.to_date ORDER BY d.id DESC LIMIT 1) client
+    FROM staff s LEFT JOIN attendance a ON a.staff_id=s.id AND a.date=$1::date LEFT JOIN locations li ON li.id=a.in_loc_id
+    WHERE s.status <> 'Left' ${PF} ORDER BY name`, [t])).rows
+    .map(p => ({ ...p, today: p.on_leave ? 'leave' : p.in_time ? (p.late ? 'late' : 'in') : ['Draft', 'Submitted'].includes(p.status) ? 'joining' : (wk || hol) ? 'off' : 'missing' }));
+  const active = people.filter(p => !['Draft', 'Submitted'].includes(p.status));
+  const ids = active.map(p => p.id);
+  const att = (await q(`WITH m AS (SELECT generate_series(date_trunc('month', now()) - make_interval(months => $2::int - 1), date_trunc('month', now()), interval '1 month')::date m)
+    SELECT to_char(m.m,'Mon') label, to_char(m.m,'YYYY-MM') AS month,
+      (SELECT count(*) FROM attendance a WHERE date_trunc('month', a.date)=m.m AND a.staff_id = ANY($1))::int marked,
+      (SELECT count(*) FROM attendance a WHERE date_trunc('month', a.date)=m.m AND a.staff_id = ANY($1) AND a.late)::int late,
+      (SELECT count(DISTINCT a.date) FROM attendance a WHERE date_trunc('month', a.date)=m.m)::int days,
+      (SELECT count(*) FROM staff s WHERE (s.data->>'doj') LIKE to_char(m.m,'YYYY-MM')||'%' ${PF})::int joiners,
+      (SELECT count(*) FROM staff s WHERE (s.data->>'exit_date') LIKE to_char(m.m,'YYYY-MM')||'%' ${PF})::int leavers FROM m ORDER BY m.m`, [ids, months])).rows
+    .map(r => ({ ...r, rate: r.days && ids.length ? Math.min(100, Math.round(r.marked / (r.days * ids.length) * 100)) : 0 }));
+  const leave = (await q(`SELECT lr.id, s.id staff_id, s.data->'personal'->>'name' name, s.data->>'designation' designation, lt.name type, to_char(lr.from_date,'DD Mon') f, to_char(lr.to_date,'DD Mon') t, lr.days::float days, lr.reason,
+      mu.name with_name FROM leave_requests lr JOIN staff s ON s.id=lr.staff_id JOIN leave_types lt ON lt.id=lr.type_id LEFT JOIN users mu ON mu.id = NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int
+    WHERE lr.status='Pending' ${PF} ORDER BY lr.from_date LIMIT 8`)).rows;
+  const claims = (await q(`SELECT r.id, s.id staff_id, s.data->'personal'->>'name' name, r.category, r.amount::float amount, r.status, to_char(r.expense_date,'DD Mon') d, r.description, r.receipt_file_id
+    FROM reimbursements r JOIN staff s ON s.id=r.staff_id WHERE r.status IN ('Submitted','Manager approved') ${PF} ORDER BY r.created_at LIMIT 8`)).rows;
+  const birthdays = (await q(`SELECT s.id, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->'personal'->>'dob' dob,
+      ((make_date(extract(year from now())::int, substr(s.data->'personal'->>'dob',6,2)::int, least(substr(s.data->'personal'->>'dob',9,2)::int, 28)) - current_date + 365) % 365) days_to
+    FROM staff s WHERE s.status<>'Left' ${PF} AND s.data->'personal'->>'dob' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' ORDER BY days_to LIMIT 5`)).rows;
+  const payRuns = (await q(`SELECT r.id, to_char(r.month,'Mon YYYY') AS month, r.status, coalesce(sum(l.net),0)::float net, count(l.id)::int n FROM pay_runs r LEFT JOIN pay_lines l ON l.run_id=r.id
+    LEFT JOIN staff s ON s.id=l.staff_id WHERE true ${PF.replace('AND', 'AND (l.id IS NULL OR')}${P ? ')' : ''} GROUP BY r.id ORDER BY r.month DESC LIMIT 4`)).rows;
+  const lastMonthTotal = active.filter(p => !p.doj || p.doj < t.slice(0, 8) + '01').length;
+  res.json({ today: t, non_working: hol || (wk ? 'Weekend' : null), start_time: startT, months, people, attRate: att, leave, claims, birthdays, payRuns, lastMonthTotal,
+    groups: (await q('SELECT id, name FROM partners WHERE active ORDER BY sort_order, name')).rows, updated: new Date().toISOString() });
+}));
 app.get('/api/audit', auth('admin'), wrap(async (req, res) => res.json((await q('SELECT * FROM audit_log ORDER BY at DESC LIMIT 300')).rows)));
 
 app.get('/healthz', (req, res) => res.send('ok'));
