@@ -132,7 +132,7 @@ function forceChange() {
 /* ================= shell & routing ================= */
 function navItems() {
   const r = ME.role;
-  if (PORTAL === 'admin') return [['HR', [['dash', 'Dashboard'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['new', 'New entrant'], ['staff', 'Staff'], ['studypack', 'Study pack'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
+  if (PORTAL === 'admin') return [['HR', [['tasks', 'Pending tasks'], ['dash', 'Dashboard'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['new', 'New entrant'], ['staff', 'Staff'], ['studypack', 'Study pack'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
   if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
   const n = [['', [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
   if (STUDY) n[0][1].splice(2, 0, ['study', 'Study pack']);
@@ -141,14 +141,15 @@ function navItems() {
   if (r === 'manager') n[0][1].splice(2, 0, ['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
   return n;
 }
-const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter'];
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks'];
 const EMP_ROUTES = ['reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
   root.innerHTML = `<div class="mhead"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}</div><div><button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="mout">Sign out</button></div></div><div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
-  ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${t}</a>`).join('')}`).join('')}
+  ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}${k === 'tasks' ? ' bell' : ''}">${k === 'tasks' ? '🔔 ' : ''}${t}${k === 'tasks' ? '<b class="tcount" hidden></b>' : ''}</a>`).join('')}`).join('')}
   <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
   $$('.inst-btn').forEach(b => b.onclick = installApp);
+  if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity; $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
   $('#mout').onclick = () => $('#out').click();
   $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
@@ -163,7 +164,7 @@ async function render() {
   if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'reviews' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
@@ -183,10 +184,13 @@ async function vDash() {
     <a class="card kpi" href="#approvals"><b>${d.teamClaims}</b><span class="muted small">Claims to approve</span></a>
     <a class="card kpi" href="#staff"><b>${d.teamSize}</b><span class="muted small">People reporting to you</span></a></div>`, 'dash');
   }
-  const staff = await api('GET', '/api/staff');
+  const [staff, tk] = await Promise.all([api('GET', '/api/staff'), api('GET', '/api/tasks')]);
+  const topT = tk.tasks.filter(t => t.mine).slice(0, 6);
   const open = staff.filter(s => ['Draft', 'Submitted', 'In progress'].includes(s.status)).sort((a, b) => (a.doj || '').localeCompare(b.doj || ''));
   const max = Math.max(1, ...d.bySection.map(x => x.n));
   shell(`<div class="head"><div><h1>HR dashboard</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div><div class="acts"><button class="btn ghost" id="invite">Invite joiner to fill form</button><a class="btn" href="#new">+ New entrant (HR fills)</a></div></div>
+  ${tk.tasks.length ? `<div class="card" style="margin-bottom:14px;border-left:4px solid ${tk.counts.overdue ? 'var(--bad)' : 'var(--p)'}"><div class="head" style="margin:0 0 6px"><h2>Pending tasks: ${tk.counts.tasks}${tk.counts.overdue ? ` <span class="pill bad">${tk.counts.overdue} overdue</span>` : ''}</h2><a class="btn sm ghost" href="#tasks">See all</a></div>
+   <div class="tasklist">${topT.map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div><div class="tags">${t.overdue ? '<span class="pill bad">Overdue</span>' : ''}<span class="go">›</span></div></a>`).join('')}</div></div>` : ''}
   <div class="grid g4">
    <a class="card kpi" href="#staff"><b>${d.total}</b><span class="muted small">Staff on file</span></a>
    <a class="card kpi" href="#staff"><b>${d.onboarding}</b><span class="muted small">Onboarding open · ${d.submitted} awaiting review</span></a>
@@ -656,6 +660,32 @@ async function vPfConsent(id) {
 }
 const nomRow = n => `<tr><td><input name="name" value="${esc(n.name || '')}" required></td><td><input name="relation" value="${esc(n.relation || '')}" placeholder="Spouse, father…"></td><td><input name="cnic" value="${esc(n.cnic || '')}" placeholder="12345-1234567-1"></td><td><input type="number" name="share" min="0" max="100" value="${n.share ?? ''}" style="max-width:90px"></td><td><button type="button" class="btn sm ghost" data-rmn>×</button></td></tr>`;
 
+/* ================= pending tasks & notifications (HR portal) ================= */
+let TASKN = { tasks: 0, overdue: 0, new_activity: 0 }, taskTab = 'tasks', taskTimer = null;
+async function refreshTaskCount() {
+  if (PORTAL !== 'admin' || !isHR()) return;
+  try { TASKN = await api('GET', '/api/tasks/count'); } catch { return; }
+  const n = TASKN.tasks + TASKN.new_activity;
+  $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); });
+  document.title = (n ? `(${n}) ` : '') + 'HR Admin';
+}
+function startTaskPolling() { if (taskTimer || PORTAL !== 'admin' || !isHR()) return; refreshTaskCount(); taskTimer = setInterval(refreshTaskCount, 60000); }
+const actLink = a => a.entity === 'staff' ? `#staff-${a.entity_id}` : a.entity === 'leave' ? '#leave' : a.entity === 'reimbursement' ? '#claims' : a.entity === 'payroll' && a.entity_id ? `#payroll-${a.entity_id}` : a.entity === 'attendance' ? '#attendance' : '#dash';
+async function vTasks() {
+  loading('tasks');
+  const d = await api('GET', '/api/tasks');
+  const groups = [...new Set(d.tasks.map(t => t.group))];
+  const body = taskTab === 'tasks'
+    ? (groups.map(g => `<h2 style="margin:18px 0 8px">${esc(g)}</h2><div class="card tasklist">${d.tasks.filter(t => t.group === g).map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div>
+       <div class="tags">${t.overdue ? `<span class="pill bad">${t.reminder ? 'Reminder · overdue' : 'Overdue'}</span>` : t.reminder ? '<span class="pill warn">Follow up</span>' : ''}${t.needs_manager ? `<span class="pill">${canApprove() ? 'Your approval' : 'Needs HR Manager'}</span>` : ''}<span class="go">›</span></div></a>`).join('')}</div>`).join('')
+       || '<div class="card"><p class="muted">Nothing pending. All caught up.</p></div>')
+    : `<div class="card tasklist">${d.activity.map(a => `<a class="task ${a.new ? 'new' : ''}" href="${actLink(a)}"><div><b>${esc(a.user_name || 'System')}</b> — ${esc(a.action)}${a.detail ? `<div class="small muted">${esc(a.detail)}</div>` : ''}</div><div class="tags"><span class="small muted nowrap">${fmtT(a.at)}</span>${a.new ? '<span class="pill">New</span>' : ''}</div></a>`).join('') || '<p class="muted">No activity in the last 30 days.</p>'}</div>`;
+  shell(`<div class="head"><div><h1>Pending tasks</h1><p class="muted">Everything waiting for HR. Shown here only, no emails are sent. ${d.counts.overdue ? `<b style="color:var(--bad)">${d.counts.overdue} overdue.</b>` : ''}</p></div></div>
+  <div class="tabs" style="margin-bottom:6px;max-width:460px"><button class="${taskTab === 'tasks' ? 'on' : ''}" data-tt="tasks">Pending tasks (${d.counts.tasks})</button><button class="${taskTab === 'act' ? 'on' : ''}" data-tt="act">Recent activity${d.counts.new_activity ? ` (${d.counts.new_activity} new)` : ''}</button></div>${body}`, 'tasks');
+  $$('[data-tt]').forEach(b => b.onclick = () => { taskTab = b.dataset.tt; vTasks(); });
+  if (taskTab === 'act' && d.counts.new_activity) { await api('POST', '/api/tasks/seen'); refreshTaskCount(); }
+}
+
 /* ================= employee home ================= */
 async function vHome() {
   loading('home');
@@ -695,8 +725,8 @@ function inviteJoiner() {
       const { id } = await api('POST', '/api/staff', { category: f.category, status: 'Draft', doj: f.doj, partner_id: pid || null, subsection_id: sid || null, section: orgLabel(pid, sid), designation: f.designation, personal: { name: f.name, email: f.email }, contract: { status: f.category !== 'employee' ? 'Trainee (articles)' : 'Probation', start: f.doj } });
       const j = await api('POST', `/api/staff/${id}/login`, { email: f.email, role: 'joiner' });
       const msg = `Dear ${f.name},\n\nWelcome to ${S.firmName}! Please complete your onboarding form before you join:\n\nEmployee Portal: ${location.origin}/\nEmail: ${j.email}\nTemporary password: ${j.temp}\n\nYou'll need your CNIC, 2 passport-size photos, copies of your academic and professional certificates, and your bank IBAN.\n\nRegards,\nHR Department`;
-      m.querySelector('.card').innerHTML = `<h2>Invite ready</h2><p>Send this to ${esc(f.name)} by email or WhatsApp:</p><pre class="note" style="white-space:pre-wrap;font:13px/1.5 Inter">${esc(msg)}</pre>
-      <div class="actions"><a class="btn ghost" href="mailto:${esc(f.email)}?subject=${encodeURIComponent('Your onboarding form — ' + S.firmName)}&body=${encodeURIComponent(msg)}">Open in email</a><div style="display:flex;gap:8px"><button class="btn ghost" id="cpi">Copy</button><button class="btn" data-close>Done</button></div></div>`;
+      m.querySelector('.card').innerHTML = `<h2>Invite ready</h2><p>Copy this and give it to ${esc(f.name)} (for example on WhatsApp):</p><pre class="note" style="white-space:pre-wrap;font:13px/1.5 Inter">${esc(msg)}</pre>
+      <div class="actions"><span></span><div style="display:flex;gap:8px"><button class="btn ghost" id="cpi">Copy</button><button class="btn" data-close>Done</button></div></div>`;
       m.querySelector('#cpi').onclick = () => navigator.clipboard.writeText(msg).then(() => toast('Copied'));
       m.addEventListener('click', ev => { if (ev.target.closest('[data-close]')) render(); });
     } catch (er) { m.querySelector('#ie').textContent = er.message; } });
@@ -866,7 +896,7 @@ function stepHtml(k) {
     ${Object.entries(POL).map(([k2, t]) => `<div class="row"><div><b>${t}</b>${get(r, 'policies.' + k2 + '.date') ? `<div class="files">Shared ${esc(get(r, 'policies.' + k2 + '.date'))}</div>` : ''}</div>
     <div style="display:flex;gap:14px;flex-wrap:wrap"><label class="chk"><input type="checkbox" data-c="policies.${k2}.shared" ${get(r, 'policies.' + k2 + '.shared') ? 'checked' : ''}>Shared</label><label class="chk"><input type="checkbox" data-c="policies.${k2}.ack" ${get(r, 'policies.' + k2 + '.ack') ? 'checked' : ''}>Acknowledged</label></div></div>`).join('')}
     ${emp ? `<div class="sec">Official email (employees only)</div><div class="grid g2">${fld('Requested email ID', 'it.email', 'email')}${sel('Status', 'it.status', ['Requested', 'Created'])}</div>
-    <div class="note" style="margin-top:12px"><b>Request for IT (${esc(S.itEmail)})</b><pre id="itmsg" style="white-space:pre-wrap;margin:8px 0;font:13px/1.5 Inter">${esc(itText(r))}</pre><button class="btn sm" id="copyit">Copy request</button> <a class="btn sm ghost" href="mailto:${esc(S.itEmail)}?subject=${encodeURIComponent('New email ID — ' + (r.personal?.name || ''))}&body=${encodeURIComponent(itText(r))}">Open in email</a></div>`
+    <div class="note" style="margin-top:12px"><b>Request for IT (${esc(S.itEmail)})</b><pre id="itmsg" style="white-space:pre-wrap;margin:8px 0;font:13px/1.5 Inter">${esc(itText(r))}</pre><button class="btn sm" id="copyit">Copy request</button></div>`
       : '<p class="note" style="margin-top:14px">Trainees and others do not get an official email in the current process.</p>'}`;
   }
   if (k === 'rev') {

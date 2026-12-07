@@ -182,3 +182,16 @@ table.rate input{width:18px;min-height:18px}
 .banner.soft{border-left-color:var(--p4)}
 details>summary{list-style:none;display:inline-flex}details>summary::-webkit-details-marker{display:none}
 [hidden]{display:none!important}
+/* pending tasks */
+nav.rail a.bell{background:#ffffff14}
+.tcount{background:#fff;color:var(--p);border-radius:99px;font-size:11px;padding:0 7px;line-height:18px;margin-left:6px}
+.tcount.hot{background:#ff8a80;color:#4a0d08}
+.tasklist{padding:0;overflow:hidden}
+.tasklist .task{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.card.tasklist .task:last-child{border-bottom:0}
+.tasklist .task:hover{background:var(--p3)}
+.tasklist .task.over{border-left:4px solid var(--bad)}
+.tasklist .task.new{background:#faf7ff;border-left:4px solid var(--p2)}
+.tasklist .tags{display:flex;gap:6px;align-items:center;flex:none}
+.tasklist .go{color:var(--mute);font-size:20px}
+.card .tasklist .task{padding:10px 0}
