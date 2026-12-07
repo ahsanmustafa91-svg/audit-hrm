@@ -216,9 +216,9 @@ function shell(inner, cur) {
     const el = document.createElement('div'); el.className = 'sheet';
     const groups = nav.reduce((g, x) => { if (Array.isArray(x)) g[0].items.push(x); else g.push({ t: x.t, items: x.items }); return g; }, [{ t: PORTAL === 'admin' ? 'HR' : 'Main', items: [] }]);
     el.innerHTML = `<div class="in"><div class="grab"></div>${groups.map(g => `<div class="gt">${esc(g.t)}</div><div class="grid3">${g.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div>`).join('')}
-     <div class="acts">${PORTAL === 'admin' && ME.staff_id ? '<a class="btn ghost sm" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="btn ghost sm" href="/admin">HR Admin Portal</a>' : ''}<button class="btn ghost sm" data-x="pw">Change password</button><button class="btn ghost sm" data-x="out">Sign out</button></div></div>`;
+     <div class="acts">${PORTAL === 'admin' && ME.staff_id ? '<a class="btn ghost sm" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="btn ghost sm" href="/admin">HR Admin Portal</a>' : ''}${installable() ? '<button class="btn sm" data-x="inst">Install app</button>' : ''}<button class="btn ghost sm" data-x="pw">Change password</button><button class="btn ghost sm" data-x="out">Sign out</button></div></div>`;
     document.body.append(el);
-    el.onclick = e => { if (e.target === el || e.target.closest('a')) el.remove(); const x = e.target.closest('[data-x]')?.dataset.x; if (x) { el.remove(); $(x === 'pw' ? '#chpw' : '#out').click(); } };
+    el.onclick = e => { if (e.target === el || e.target.closest('a')) el.remove(); const x = e.target.closest('[data-x]')?.dataset.x; if (x) { el.remove(); if (x === 'inst') installApp(); else $(x === 'pw' ? '#chpw' : '#out').click(); } };
   };
 }
 const loading = cur => shell('<p class="muted">Loading…</p>', cur);
