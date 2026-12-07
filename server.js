@@ -90,7 +90,11 @@ app.post('/api/login', wrap(async (req, res) => {
   res.json(pubUser(u));
 }));
 app.post('/api/logout', (req, res) => { res.clearCookie('hrm'); res.json({ ok: 1 }); });
-app.get('/api/me', auth(), (req, res) => res.json(pubUser(req.user)));
+app.get('/api/me', auth(), wrap(async (req, res) => {
+  const photo = req.user.staff_id ? (await q("SELECT id FROM files WHERE staff_id=$1 AND kind='photo' ORDER BY id DESC LIMIT 1", [req.user.staff_id])).rows[0]?.id || null : null;
+  const category = req.user.staff_id ? (await q('SELECT category FROM staff WHERE id=$1', [req.user.staff_id])).rows[0]?.category || null : null;
+  res.json({ ...pubUser(req.user), photo, category });
+}));
 app.post('/api/password', auth(), wrap(async (req, res) => {
   const { current, next } = req.body || {};
   if (!(await bcrypt.compare(String(current || ''), req.user.pass_hash))) return bad(res, 'Current password is incorrect');
@@ -253,6 +257,7 @@ app.post('/api/staff/:id/files', auth(), upload.single('file'), wrap(async (req,
   const ok = /^(application\/pdf|image\/(png|jpe?g|webp|gif))$/.test(req.file.mimetype);
   if (!ok) return bad(res, 'Only PDF or image files are accepted');
   const kind = String(req.body.kind || 'other').slice(0, 40);
+  if (kind === 'photo') await q("UPDATE files SET kind='photo_old' WHERE staff_id=$1 AND kind='photo'", [id]);
   const r = await q('INSERT INTO files(staff_id,kind,name,mime,size,bytes,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,kind,name,size',
     [id, kind, req.file.originalname.slice(0, 200), req.file.mimetype, req.file.size, req.file.buffer, req.user.id]);
   await log(req.user, 'staff', id, 'file uploaded', kind + ': ' + req.file.originalname);
@@ -366,6 +371,11 @@ const attendance = require('./attendance')(app, { q, pool, auth, wrap, bad, log,
 const lifecycle = require('./lifecycle')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
 const tasks = require('./tasks')(app, { q, auth, wrap, settings, canApprove });
 require('./partner')(app, { q, auth, wrap, bad, settings, isHR });
+const exitsMod = require('./exit')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, balances });
+const timesheets = require('./timesheets')(app, { q, auth, wrap, bad, log, isHR });
+const dev = require('./development')(app, { q, auth, wrap, bad, log, settings, isHR });
+const comms = require('./comms')(app, { q, auth, wrap, bad, log, settings, isHR, secret: SECRET, tasks });
+const reports = require('./reports')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev });
 const onboarding = require('./onboarding')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, allotCode, REG_TYPES, upload });
 require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -482,6 +492,7 @@ init(bcrypt).then(async () => {
   await q(require('./onboarding').SCHEMA);
   await lifecycle.init();
   await tasks.init();
+  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await reports.init();
   // registration types replace the old 'trainee' category
   await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
   await q("UPDATE staff SET category='ca_trainee' WHERE category='trainee'");

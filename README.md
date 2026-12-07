@@ -53,3 +53,14 @@ The tables are created automatically on first start. Set `PGSCHEMA=hrm` to keep 
 
 ## Roadmap
 Annual independence and conflict declarations (IESBA/ICAP), CPD tracking, timesheets with chargeable hours, appraisals, exit clearance, email notifications, SSO with Microsoft 365.
+
+## Added modules (December 2026)
+| Module | File | What it does |
+|---|---|---|
+| Exit process | `exit.js` | Resignation / termination → HR Manager sets last working day → clearance checklist (HR items + reporting-head handover) → final settlement (leave encashment, notice shortfall, loans, other items) → approval marks the person Left, prorates payroll, issues EXP/REL letters. Login closes 30 days after the last day. |
+| Timesheets | `timesheets.js` | Weekly hours against client engagements (chargeable) or internal activities. Reporting head / partner approves. Hours by engagement vs budget, by person and chargeability. "Fill from attendance" uses check-in/out at client sites. |
+| Articleship & CPD | `development.js` | ICAP/ACCA training contracts, practical hours (manual log + approved timesheets), exam attempts and results, alerts before contract end. CPD per body with certificates and shortfall warnings. Requirements are editable (Trainees › Requirements). |
+| Comms | `comms.js` | Announcements (audience by partner group / category), team calendar, staff ID card with QR → `/verify/<token>` page, web-push phone notifications (check-in reminder, new tasks, announcements). VAPID keys are generated once and stored in settings. |
+| Reports & payroll extras | `reports.js` | Excel (exceljs) and print-to-PDF reports, monthly HR pack per partner group, salary certificate and s.149 tax deduction certificate (self-service), provident fund ledger with loans against PF (recovered through payroll as loan kind `pf_loan`). |
+
+Dark mode follows the device and can be switched from the account menu. New settings: firm NTN, office address, standard daily hours (Settings › Firm).

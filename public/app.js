@@ -158,7 +158,7 @@ const IC = {
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
 const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
   attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
-  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash' };
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', exits: 'arrow', exit: 'arrow', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet' };
 // initials avatar, tinted from the firm purples
 const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
 function avatar(name, cls = '', photo) {
@@ -169,24 +169,24 @@ function avatar(name, cls = '', photo) {
 function navItems() {
   const r = ME.role;
   if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
-    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['studypack', 'Study pack']] },
-    { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
-    { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['claims', 'Reimbursements']] },
+    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
+    { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['timesheets', 'Timesheets'], ['calendar', 'Team calendar'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
+    { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['pf', 'Provident fund'], ['claims', 'Reimbursements']] },
+    { k: 'rep', t: 'Reports', i: 'form', items: [['reports', 'Reports & exports'], ['hrpack', 'Monthly HR pack']] },
     ['settings', 'Settings']];
   if (r === 'joiner') return [['my', 'My onboarding']];
   const pd = PARTNER.length ? [['partner', 'Partner dashboard']] : [];
-  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])];
-  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips']];
-  const more = [];
-  if (r === 'manager') more.push(['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', PARTNER.length ? 'My people' : 'My team']);
-  if (LIFE.tasks.length || r === 'manager') more.push(['reviews', 'Reviews & signing']);
-  if (STUDY) more.push(['study', 'Study pack']);
-  more.push(['me', 'My profile']);
-  return [...main, { k: 'more', t: r === 'manager' ? 'Team' : 'More', i: r === 'manager' ? 'team' : 'grid', items: more }];
+  const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
+  const rpt = PARTNER.length ? [['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
+  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...rpt, ['news', 'Announcements']] }];
+  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
+  const mine = [['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
+  const team = [...lead, ...(LIFE.tasks.length || r === 'manager' ? [['reviews', 'Reviews & signing']] : []), ...rpt];
+  return [...main, ...(team.length ? [{ k: 'team', t: 'Team', i: 'team', items: team }] : []), { k: 'more', t: 'More', i: 'grid', items: mine }];
 }
 const flatNav = () => navItems().flatMap(x => Array.isArray(x) ? [x] : x.items);
 // keep routes that live "inside" a section highlighted on that section
-const NAVALIAS = { edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
+const NAVALIAS = { exitletter: PORTAL === 'admin' ? 'exits' : 'exit', exitclear: 'exit', salcert: 'certs', taxcert: 'certs', edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
 const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks', 'partners'];
 const EMP_ROUTES = ['partner', 'mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
@@ -195,7 +195,7 @@ function shell(inner, cur) {
   const link = ([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}<span class="lbl">${t}</span>${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`;
   const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
   const tabKeys = PORTAL === 'admin' ? [['dash', 'Home'], ['tasks', 'Tasks'], ['staff', 'Staff'], ['attendance', 'Attendance']]
-    : ME.role === 'joiner' ? [] : PARTNER.length ? [['partner', 'Section'], ['mytasks', 'Tasks'], ['reviews', 'Reviews'], ...(ME.staff_id ? [['attend', 'Attendance']] : [])] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
+    : ME.role === 'joiner' ? [] : PARTNER.length ? [['partner', 'Section'], ['mytasks', 'Tasks'], ['tsapprove', 'Approve'], ['calendar', 'Calendar']] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
   const tabbar = tabKeys.length ? `<nav class="tabbar" aria-label="Main">${tabKeys.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`).join('')}<button id="msheet" type="button">${icon('grid')}Menu</button></nav>` : '';
   root.innerHTML = `<div class="shell"><header class="top"><a class="mark" href="#" style="text-decoration:none"><i></i><span>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></span></a>
    <nav class="pills" aria-label="Main">${pills}</nav>
@@ -227,12 +227,12 @@ async function render() {
   if (PORTAL === 'admin' && !isHR()) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>HR Admin Portal</div></div><div class="form"><h2>This portal is for HR staff</h2><p class="muted">Your account uses the Employee Portal.</p><a class="btn" href="/">Go to the Employee Portal</a></div></div>`; return; }
   if (PORTAL === 'emp' && isHR() && !ME.staff_id) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>Employee Portal</div></div><div class="form"><h2>Your account is an HR administrator account</h2><p class="muted">It isn't linked to a staff record, so there's nothing to show here.</p><a class="btn" href="/admin">Go to the HR Admin Portal</a></div></div>`; return; }
   const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : PARTNER.length ? 'partner' : !ME.staff_id ? 'mytasks' : 'home');
-  let [k, id] = h.split('-');
-  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : PARTNER.length ? 'partner' : !ME.staff_id ? 'mytasks' : 'home';
+  let [k, ...rest] = h.split('-'), id = rest.join('-');
+  if (![...(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES), ...(PORTAL === 'admin' ? X_ADMIN : X_EMP)].includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : PARTNER.length ? 'partner' : !ME.staff_id ? 'mytasks' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
     claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, mytasks: vMyTasks, partner: () => vPartner(+id || null), partners: () => vPartner(+id || null), confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
-  try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
+  try { await (routes[k] || (() => X_ROUTES[k](id)))(); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
 document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => d.open = false); });
@@ -880,11 +880,13 @@ async function vHome() {
     <div class="bal" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${paid.map((b, k) => { const used = (+b.taken || 0) + (+b.pending || 0), tot = +b.entitlement || 0;
       return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} total</span></div>`; }).join('')}</div>
     <a class="btn soft" style="width:100%;margin-top:12px" href="#myleave" id="ql2">Apply for leave ${icon('cal')}</a></div></div>
+  <div id="homeann"></div>
   <div class="grid g2" style="margin-top:14px">
    <div class="card"><div class="cardhd"><h2>My leave</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>${lv.filter(l => l.status === 'Pending').map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}</span>${pill(l.status)}</div>`).join('')}${upcoming.map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</span>${pill(l.status)}</div>`).join('') || (lv.some(l => l.status === 'Pending') ? '' : '<p class="muted">No pending or upcoming leave.</p>')}</div>
    <div class="card"><div class="cardhd"><h2>Open claims</h2><a class="arrow" href="#myclaims">${icon('arrow')}</a></div>${openClaims.slice(0, 4).map(c => `<div class="row"><span>${esc(c.category)} · ${rs(c.amount)}</span>${pill(c.status)}</div>`).join('') || '<p class="muted">No open claims.</p>'}</div></div>`, 'home');
   $('#ql').onclick = e => { e.preventDefault(); leaveForm(null); };
   $('#ql2').onclick = e => { e.preventDefault(); leaveForm(null); };
+  api('GET', '/api/announcements').then(list => { const el = $('#homeann'); if (!el || !list.length) return; el.innerHTML = `<div class="cardhd" style="margin:14px 0 8px"><h2>Announcements</h2><a class="arrow" href="#news">${icon('arrow')}</a></div><div class="grid g2">${list.slice(0, 2).map(annCard).join('')}</div>`; }).catch(() => {});
 }
 
 /* ================= partner dashboard ================= */
@@ -913,7 +915,7 @@ async function vPartner(gid) {
   shell(`<div class="head"><div><p class="muted small" style="margin:0 0 4px">${PORTAL === 'admin' ? 'People › Partner dashboards' : 'Partner dashboard'}</p><h1>${PORTAL === 'admin' ? esc(names) : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!`}</h1>
    <p class="muted">${PORTAL === 'admin' ? 'What the partner sees — only this partner group' : `Your partner group: <b>${esc(names)}</b>`} · ${d.staff.length} people · ${plural(d.staff.filter(x => x.trainee).length, 'trainee')}, ${plural(d.staff.filter(x => !x.trainee).length, 'employee')}</p></div>
    <div class="acts">${d.all.length > 1 ? `<select id="pg" style="width:auto;border-radius:999px">${PORTAL === 'emp' ? `<option value="">All my groups</option>` : ''}${d.all.map(g => `<option value="${g.id}" ${d.groups.length === 1 && d.groups[0].id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
-   <span class="chip">${icon('cal')}${new Date(d.today + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div></div>
+   <span class="chip">${icon('cal')}${new Date(d.today + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><a class="btn ghost" href="#hrpack">Monthly HR pack</a><a class="btn ghost" href="#tsreport">Hours by client</a></div></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
    <div class="tabs sx" style="flex:none">${[['', 'All sections'], ...subsAll.map(x => [x, x])].map(([k, t]) => `<button class="${pFlt.sub === k ? 'on' : ''}" data-ps="${esc(k)}">${esc(t)} <span style="opacity:.7">${k ? d.staff.filter(x => x.sub === k).length : d.staff.length}</span></button>`).join('')}</div>
    <div class="tabs sx" style="flex:none">${[['', 'Everyone'], ['trainee', 'All trainees'], ['ca_trainee', 'CA'], ['acca', 'ACCA'], ['employee', 'Employees']].map(([k, t]) => `<button class="${pFlt.cat === k ? 'on' : ''}" data-pc="${k}">${t} <span style="opacity:.7">${cnt(k)}</span></button>`).join('')}</div></div>
@@ -1015,8 +1017,9 @@ async function vProfile(id, self) {
   const pendCard = pend ? `<div class="card"><h2>${self ? 'My pending tasks' : `Pending with ${esc((p.name || 'this person').split(' ')[0])}`} ${pend.tasks.length ? `<span class="pill ${pend.tasks.some(t => t.overdue) ? 'bad' : 'warn'}">${pend.tasks.length}</span>` : ''}</h2>${myTaskHtml(pend, { compact: true, nolink: !self, who: p.name })}</div>` : '';
   const fileLinks = k => r.files.filter(f => f.kind === k).map(f => `<a href="/api/files/${f.id}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(' ') || '<span class="muted">—</span>';
   shell(`<div class="head"><div><p class="muted small">${self ? 'My profile' : 'Staff › Profile'}</p><h1>${esc(p.name || 'Unnamed joiner')}</h1></div>
-  ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn ghost" href="#card-${r.id}">Record card</a><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : r.status === 'Submitted' ? 'Review & complete' : 'Continue onboarding'}</a></div>` : `<div class="acts"><a class="btn ghost" href="#card-${r.id}">My staff record card</a></div>`}</div>
+  ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn ghost" href="#card-${r.id}">Record card</a><details class="dd" style="display:inline-block"><summary class="btn ghost">More</summary><div class="menu" style="right:0;left:auto"><a href="#idcard-${r.id}">ID card</a><a href="#certs-${r.id}">Salary & tax certificates</a><a href="#pf-${r.id}">Provident fund</a>${['ca_trainee', 'acca'].includes(r.category) ? `<a href="#trainees-${r.id}">Articles & exams</a>` : `<a href="#cpd-${r.id}">CPD</a>`}<a href="#exits">Exits</a></div></details><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : r.status === 'Submitted' ? 'Review & complete' : 'Continue onboarding'}</a></div>` : `<div class="acts"><a class="btn ghost" href="#card-${r.id}">My staff record card</a></div>`}</div>
   <div class="prof"><div class="card">${photo ? `<img class="photo" src="/api/files/${photo.id}" alt="">` : `<div class="photo">${esc(ini)}</div>`}
+   ${self || adminUI() ? `<p style="margin:8px 0 0"><button class="btn sm ghost" id="chph">${photo ? 'Change photo' : 'Add photo'}</button></p>` : ''}
    <p style="margin:14px 0 2px" class="code">${esc(r.code || 'Code not allotted')}</p><p class="muted small" style="margin:0">${esc(r.designation || '')}${r.section ? ' · ' + esc(r.section) : ''}</p>
    <p>${pill(r.status)}</p><div class="bar"><i style="width:${pct(r)}%"></i></div><p class="small muted">${pct(r)}% of onboarding checklist</p>
    <p class="small">Login: ${r.login ? `${esc(r.login.email)} · ${ROLES[r.login.role]}` : '<span class="muted">none</span>'}</p>
@@ -1037,6 +1040,7 @@ async function vProfile(id, self) {
    ${Object.entries(DOCS).map(([k, t]) => `<dt>${t}</dt><dd>${fileLinks(k)}</dd>`).join('')}</dl></div>
   ${adminUI() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
   $$('[data-nolink]').forEach(a => a.onclick = e => e.preventDefault());
+  if ($('#chph')) $('#chph').onclick = () => photoCrop(r.id, () => vProfile(id, self));
   if (!adminUI()) return;
   if ($('#del')) $('#del').onclick = () => ask(`Delete the entire file of ${p.name || 'this person'}, including documents, leave, claims and payslips? This cannot be undone.`, async () => { await api('DELETE', '/api/staff/' + r.id); toast('Record deleted'); location.hash = '#staff'; }, 'Delete');
   $('#left').onclick = () => {
@@ -1622,7 +1626,9 @@ async function vSettings() {
   let body = '';
   if (setTab === 'firm') body = `<form id="sf" class="card grid" style="max-width:720px">
    <div class="grid g2"><label class="f">Firm name<input name="firmName" value="${esc(S.firmName)}"></label><label class="f">Staff code prefix<input name="prefix" value="${esc(S.prefix)}"></label>
-   <label class="f">Firm email domain<input name="domain" value="${esc(S.domain)}"></label><label class="f">IT department email<input name="itEmail" value="${esc(S.itEmail)}"></label></div>
+   <label class="f">Firm email domain<input name="domain" value="${esc(S.domain)}"></label><label class="f">IT department email<input name="itEmail" value="${esc(S.itEmail)}"></label>
+   <label class="f">Firm NTN (on tax certificates)<input name="firmNtn" value="${esc(S.firmNtn || '')}"></label><label class="f">Standard working hours a day (for overtime)<input type="number" step="0.5" name="dayHours" value="${esc(S.attendance?.day_hours || 8)}"></label></div>
+   <label class="f">Office address (letters and ID cards)<input name="firmAddress" value="${esc(S.firmAddress || '')}"></label>
    <p class="small muted" style="margin:0">Codes are allotted as PREFIX-YYMM-NNN from the date of joining, e.g. ${esc(S.prefix)}-2612-001.</p>
    <label class="chk"><input type="checkbox" name="allowSignup" ${S.allowSignup ? 'checked' : ''}>Allow new joiners to create their own onboarding account</label>
    <div><span class="small muted">Weekly off days (not counted as leave)</span><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label class="chk"><input type="checkbox" name="wk" value="${i}" ${S.weekend.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
@@ -1690,7 +1696,7 @@ async function vSettings() {
   $$('[data-st]').forEach(b => b.onclick = () => { setTab = b.dataset.st; vSettings(); });
   extra();
   if ($('#sf')) $('#sf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
-    S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value) }); toast('Settings saved'); vSettings(); });
+    S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value), firmNtn: f.firmNtn.value.trim(), firmAddress: f.firmAddress.value.trim(), attendance: { ...(S.attendance || {}), day_hours: +f.dayHours.value || 8 } }); toast('Settings saved'); vSettings(); });
   $$('[data-u]').forEach(tr => {
     const id = tr.dataset.u;
     tr.querySelector('[name=role]').onchange = guard(async e => { await api('PUT', '/api/users/' + id, { role: e.target.value }); toast('Role updated'); });
@@ -1716,4 +1722,523 @@ async function installApp() {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 boot();
+
+/* ===================================================================== module 2 */
+/* Audit Firm HRM — second module of screens: exits, timesheets, articleship & CPD, team calendar,
+   announcements, ID card & photo, dark mode, phone notifications, reports, HR pack, certificates, PF ledger.
+   Uses the helpers and globals from app.js (api, shell, esc, icon, avatar, modal, …). */
+
+const sid0 = () => ME?.staff_id;
+const back = (href, label = 'Back') => `<a class="btn ghost sm noprint" href="${href}" style="margin-bottom:12px">‹ ${label}</a>`;
+const fdate = d => d ? new Date(d + (String(d).length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const longDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+const monthNow = () => today().slice(0, 7);
+const tabsHtml = (list, cur, attr) => `<div class="tabs sx" style="margin-bottom:14px;max-width:max-content">${list.map(([k, t]) => `<button class="${cur === k ? 'on' : ''}" data-${attr}="${k}">${t}</button>`).join('')}</div>`;
+const groupPicker = (id, cur, all = true) => ORG.length > 1 && (isHR() || PARTNER.length > 1) ? `<select id="${id}" style="width:auto;border-radius:999px">${all ? `<option value="">${isHR() ? 'All partner groups' : 'All my groups'}</option>` : ''}${(isHR() ? ORG : ORG.filter(o => PARTNER.some(p => p.id === o.id))).map(o => `<option value="${o.id}" ${+cur === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : '';
+const isTrainee = () => ['ca_trainee', 'acca'].includes(ME?.category);
+
+/* ======================= EXIT PROCESS ======================= */
+const EXIT_STEPS = [['requested', 'Requested'], ['clearance', 'Clearance'], ['settlement', 'Final settlement'], ['done', 'Completed']];
+const exitTrack = s => `<ol class="track">${EXIT_STEPS.map(([k, t], i) => { const cur = EXIT_STEPS.findIndex(x => x[0] === s); return `<li class="${k === s ? 'on' : i < cur || s === 'done' ? 'done' : ''}"><span>${i < cur || s === 'done' ? '✓' : i + 1}</span>${t}</li>`; }).join('')}</ol>`;
+const exitPill = c => `<span class="pill ${c.status === 'done' ? 'ok' : ['withdrawn', 'rejected'].includes(c.status) ? 'grey' : 'warn'}">${esc(c.status_label)}</span>`;
+async function vExits(id) {
+  if (id) return vExit(id);
+  loading('exits');
+  const [rows, staff] = await Promise.all([api('GET', '/api/exits'), api('GET', '/api/staff')]);
+  const open = rows.filter(r => !['done', 'withdrawn', 'rejected'].includes(r.status)), closed = rows.filter(r => !open.includes(r));
+  const tbl = list => list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Last working day</th><th>Clearance</th><th>Status</th></tr></thead><tbody>${list.map(r => { const done = r.items.filter(i => i.done).length;
+    return `<tr class="click" data-go="#exits-${r.id}"><td><div style="display:flex;gap:10px;align-items:center">${avatar(r.name, 'sm')}<div><b>${esc(r.name)}</b><div class="small muted">${esc(r.code || '')} · ${esc(r.designation || catName(r.category))}</div></div></div></td><td>${esc(r.type)}</td><td class="nowrap">${fdate(r.lwd || r.requested_lwd)}${r.lwd ? '' : ' <span class="small muted">(proposed)</span>'}</td><td style="min-width:120px"><div class="bar"><i style="width:${done / r.items.length * 100}%"></i></div><span class="small muted">${done}/${r.items.length}</span></td><td>${exitPill(r)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">None.</p>';
+  shell(`<div class="head"><div><h1>Exits & clearance</h1><p class="muted">Resignations and other exits: acceptance, clearance, final settlement and letters.</p></div><div class="acts"><button class="btn" id="newexit">Record an exit</button></div></div>
+   <div class="card"><h2>In progress (${open.length})</h2>${tbl(open)}</div><div class="card"><h2>Completed and closed</h2>${tbl(closed)}</div>`, 'exits');
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  $('#newexit').onclick = () => modal(`<h2>Record an exit</h2><form class="grid" id="ef"><label class="f">Staff member<select name="staff_id" required><option value="">Select…</option>${staff.filter(s => s.status !== 'Left' && s.code).map(s => `<option value="${s.id}">${esc(s.personal?.name)} · ${esc(s.code)}</option>`).join('')}</select></label>
+   <div class="grid g2"><label class="f">Type<select name="type">${['Resignation', 'Termination', 'Contract ended', 'Articles completed', 'Retirement', 'Other'].map(t => `<option>${t}</option>`).join('')}</select></label><label class="f">Proposed last working day<input type="date" name="requested_lwd" required value="${today()}"></label></div>
+   <label class="f">Reason / notes<textarea name="reason" rows="3"></textarea></label><p class="err" id="ee"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Start exit</button></div></form>`,
+    (m, close) => m.querySelector('#ef').onsubmit = async e => { e.preventDefault(); try { const r = await api('POST', '/api/exits', Object.fromEntries(new FormData(e.target))); close(); location.hash = '#exits-' + r.id; } catch (er) { m.querySelector('#ee').textContent = er.message; } });
+}
+async function vExit(id) {
+  loading('exits');
+  const [c, pf] = await Promise.all([api('GET', '/api/exits/' + id), null]);
+  const pfl = await api('GET', '/api/pf/' + c.staff_id).catch(() => null);
+  const annual = (c.leave || []).find(b => /annual/i.test(b.name));
+  const served = c.lwd ? Math.round((new Date(c.lwd) - new Date(c.created_at)) / 864e5) : null;
+  const shortDefault = c.notice_waived || served == null ? 0 : Math.max(0, c.notice_days - served);
+  const st = c.settlement;
+  shell(`${back('#exits', 'All exits')}<div class="head"><div><p class="muted small" style="margin:0">${esc(c.code || '')} · ${esc(c.section || '')}</p><h1>${esc(c.name)} — ${esc(c.type)}</h1><p class="muted">${esc(c.designation || catName(c.category))} · joined ${fdate(c.doj)} · reporting head ${esc(c.manager || '—')}</p></div><div class="acts">${exitPill(c)}${['requested', 'clearance'].includes(c.status) ? '<button class="btn ghost sm" id="wd">Withdraw</button>' : ''}</div></div>
+  ${exitTrack(c.status)}
+  <div class="grid g2">
+   <div class="card"><h2>Notice</h2><dl><dt>Submitted</dt><dd>${fmtT(c.created_at)}</dd><dt>Reason</dt><dd>${esc(c.reason || '—')}</dd><dt>Notice period</dt><dd>${c.notice_days} days${c.notice_waived ? ' <span class="pill ok">waived</span>' : ''}</dd><dt>Proposed last day</dt><dd>${fdate(c.requested_lwd)}</dd><dt>Last working day</dt><dd><b>${c.lwd ? fdate(c.lwd) : 'Not set yet'}</b>${served != null && !c.notice_waived && served < c.notice_days ? ` <span class="pill warn">${c.notice_days - served} days short</span>` : ''}</dd></dl>
+    ${c.status === 'requested' && canApprove() ? `<form id="acc" class="grid" style="margin-top:14px"><div class="grid g2"><label class="f">Last working day<input type="date" name="lwd" required value="${esc(c.requested_lwd || '')}"></label><label class="f">Notice period (days)<input type="number" name="notice_days" value="${c.notice_days}"></label></div><label class="chk"><input type="checkbox" name="notice_waived">Waive the notice period (no deduction for days not served)</label>
+     <div class="actions"><button type="button" class="btn ghost" id="rej">Don't accept</button><button class="btn">Accept & start clearance</button></div></form>` : c.status === 'requested' ? '<p class="note">Waiting for the HR Manager to accept and set the last working day.</p>' : ''}</div>
+   <div class="card"><h2>Clearance checklist</h2>${c.items.map(i => `<label class="row" style="cursor:${c.status === 'clearance' ? 'pointer' : 'default'}"><span style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-cl="${i.k}" ${i.done ? 'checked' : ''} ${c.status === 'clearance' ? '' : 'disabled'}><span>${esc(i.t)}<div class="small muted">${i.who === 'head' ? 'Reporting head' : 'HR'}${i.done ? ` · ✓ ${esc(i.by)}, ${fmtT(i.at)}${i.note ? ' — ' + esc(i.note) : ''}` : ''}</div></span></span></label>`).join('')}
+    ${(c.loans || []).length ? `<p class="note" style="margin-top:10px">Outstanding: ${c.loans.map(l => `${esc(l.kind.replace('pf_loan', 'PF loan'))} #${l.id} ${rs(l.balance)}`).join(', ')}</p>` : ''}</div></div>
+  ${['clearance', 'settlement', 'done'].includes(c.status) ? `<div class="card" style="margin-top:14px"><h2>Final settlement</h2>
+   ${st ? `<table style="margin-top:8px"><tbody><tr><td class="muted">Salary up to ${fdate(c.lwd)}</td><td class="num muted">In that month's payroll</td></tr>${st.lines.map(l => `<tr><td>${esc(l.label)}</td><td class="num" style="color:${l.amount < 0 ? 'var(--bad)' : 'inherit'}">${rs(l.amount)}</td></tr>`).join('')}<tr><td><b>Net settlement</b></td><td class="num"><b>${rs(st.total)}</b></td></tr></tbody></table><p class="small muted">Prepared by ${esc(st.prepared_by)} · gross Rs ${Math.round(st.gross).toLocaleString('en-PK')} / month · day rate ${rs(st.day_rate)}${st.note ? ' · ' + esc(st.note) : ''}</p>` : '<p class="muted">Not prepared yet.</p>'}
+   ${pfl && pfl.balance ? `<p class="note">Provident fund balance payable separately under the PF rules: <b>${rs(pfl.balance)}</b>${pfl.outstanding ? ` (PF loan outstanding ${rs(pfl.outstanding)})` : ''}.</p>` : ''}
+   ${isHR() && c.status !== 'done' ? `<form id="setf" class="grid" style="margin-top:12px"><div class="grid g3"><label class="f">Leave days to encash${annual ? ` <span class="small muted">(annual balance ${annual.balance})</span>` : ''}<input type="number" step="0.5" name="encash_days" value="${st?.encash_days ?? annual?.balance ?? 0}"></label>
+     <label class="f">Notice days not served<input type="number" name="short_days" value="${st?.short_days ?? shortDefault}" ${c.notice_waived ? 'disabled' : ''}></label><label class="chk" style="align-self:end"><input type="checkbox" name="deduct_loans" checked>Deduct outstanding loans</label></div>
+     <div class="grid g2"><label class="f">Other item<input name="o1l" placeholder="e.g. Laptop not returned" value="${esc(st?.lines?.[3]?.label || '')}"></label><label class="f">Amount (minus to deduct)<input type="number" name="o1a"></label></div>
+     <label class="f">Note<input name="note" value="${esc(st?.note || '')}"></label><div class="actions"><span></span><button class="btn ghost">${st ? 'Recalculate' : 'Work out settlement'}</button></div></form>` : ''}
+   ${c.status === 'settlement' && st && canApprove() ? '<div class="actions"><span class="small muted">Approving marks the person as Left, prorates the exit month in payroll and issues the letters.</span><button class="btn" id="appr">Approve & issue letters</button></div>' : ''}
+   ${c.status === 'done' ? `<div class="actions"><span>Letters issued: ${esc(c.letters.experience.number)}, ${esc(c.letters.relieving.number)}</span><span style="display:flex;gap:8px"><a class="btn ghost" href="#exitletter-${c.id}_experience">Experience letter</a><a class="btn ghost" href="#exitletter-${c.id}_relieving">Relieving letter</a></span></div>` : ''}</div>` : ''}
+  <div class="card" style="margin-top:14px"><h2>History</h2><ul class="tl">${(c.history || []).slice().reverse().map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.by)} — ${esc(h.what)}</li>`).join('')}</ul></div>`, 'exits');
+  if ($('#acc')) { $('#acc').onsubmit = guard(async e => { e.preventDefault(); const f = e.target; await api('POST', `/api/exits/${id}/accept`, { lwd: f.lwd.value, notice_days: f.notice_days.value, notice_waived: f.notice_waived.checked }); toast('Accepted — clearance started'); vExit(id); });
+    $('#rej').onclick = () => modal(`<h2>Don't accept</h2><label class="f">Reason<textarea id="rc" rows="3"></textarea></label><div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="ry">Record</button></div>`, (m, close) => m.querySelector('#ry').onclick = guard(async () => { await api('POST', `/api/exits/${id}/accept`, { reject: true, comment: m.querySelector('#rc').value }); close(); vExit(id); })); }
+  $$('[data-cl]').forEach(b => b.onchange = guard(async () => { await api('POST', `/api/exits/${id}/clear`, { key: b.dataset.cl, done: b.checked }); vExit(id); }));
+  if ($('#setf')) $('#setf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target; await api('POST', `/api/exits/${id}/settlement`, { encash_days: f.encash_days.value, short_days: f.short_days.value, deduct_loans: f.deduct_loans.checked, others: [{ label: f.o1l.value, amount: f.o1a.value }], note: f.note.value }); toast('Settlement worked out'); vExit(id); });
+  if ($('#appr')) $('#appr').onclick = () => ask(`Approve the final settlement for ${c.name}? They will be marked as Left from ${fdate(c.lwd)}.`, async () => { await api('POST', `/api/exits/${id}/approve`); toast('Exit completed — letters issued'); vExit(id); }, 'Approve');
+  if ($('#wd')) $('#wd').onclick = () => ask('Withdraw this exit? The person stays on as normal.', async () => { await api('POST', `/api/exits/${id}/withdraw`); vExit(id); }, 'Withdraw');
+}
+async function vMyExit() {
+  loading('exit');
+  const d = await api('GET', '/api/exits/mine'), c = d.own;
+  const live = c && !['withdrawn', 'rejected'].includes(c.status);
+  const suggested = new Date(Date.now() + d.notice_days * 864e5).toISOString().slice(0, 10);
+  shell(`<div class="head"><div><h1>${live ? 'My exit' : 'Resign'}</h1><p class="muted">${live ? 'Where your exit stands' : `Your notice period is ${d.notice_days} days. HR and your reporting head will be told in the app.`}</p></div></div>
+  ${live ? `${exitTrack(c.status)}<div class="grid g2"><div class="card"><h2>${esc(c.type)}</h2><dl><dt>Submitted</dt><dd>${fmtT(c.created_at)}</dd><dt>Proposed last day</dt><dd>${fdate(c.requested_lwd)}</dd><dt>Last working day</dt><dd><b>${c.lwd ? fdate(c.lwd) : 'Waiting for HR'}</b></dd><dt>Status</dt><dd>${exitPill(c)}</dd></dl>
+    ${['requested', 'clearance'].includes(c.status) ? '<button class="btn ghost sm" id="wd" style="margin-top:12px">Withdraw my resignation</button>' : ''}</div>
+   <div class="card"><h2>Clearance</h2>${c.items.map(i => `<div class="row"><span>${esc(i.t)}</span>${i.done ? '<span class="pill ok">Done</span>' : '<span class="pill grey">Pending</span>'}</div>`).join('')}</div></div>
+   ${c.status === 'done' ? `<div class="card banner" style="margin-top:14px"><b>Your letters are ready.</b> <a href="#exitletter-${c.id}_experience">Experience letter</a> · <a href="#exitletter-${c.id}_relieving">Relieving letter</a>. Your login stays open for 30 days after your last day.</div>` : ''}`
+  : `<div class="card" style="max-width:640px"><form id="rf" class="grid"><label class="f">Proposed last working day<input type="date" name="requested_lwd" required value="${suggested}" min="${today()}"></label><label class="f">Reason<textarea name="reason" rows="4" required placeholder="A short reason for HR"></textarea></label>
+    <p class="small muted">Leaving before ${fdate(suggested)} means the days short of your ${d.notice_days}-day notice may be deducted in your final settlement, unless HR waives them.</p><p class="err" id="re"></p><div class="actions"><span></span><button class="btn danger">Submit resignation</button></div></form></div>
+    ${c ? `<p class="muted small" style="margin-top:10px">Your previous request was ${esc(c.status_label.toLowerCase())}.</p>` : ''}`}
+  ${d.team.length ? `<div class="card" style="margin-top:14px"><h2>Your team: exit handovers</h2>${d.team.map(t => `<a class="prow" href="#exitclear-${t.id}" style="color:inherit;text-decoration:none">${avatar(t.name, 'sm')}<div class="t"><b>${esc(t.name)}</b><span>Last day ${fdate(t.lwd || t.requested_lwd)}</span></div>${exitPill(t)}</a>`).join('')}</div>` : ''}`, 'exit');
+  if ($('#rf')) $('#rf').onsubmit = e => { e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)); ask('Submit your resignation? HR will be notified in the app.', async () => { await api('POST', '/api/exits', b); toast('Resignation submitted'); vMyExit(); }, 'Submit'); };
+  if ($('#wd')) $('#wd').onclick = () => ask('Withdraw your resignation?', async () => { await api('POST', `/api/exits/${c.id}/withdraw`); vMyExit(); }, 'Withdraw');
+}
+async function vExitClear(id) {
+  loading('exit');
+  const c = await api('GET', '/api/exits/' + id);
+  shell(`${back('#exit')}<div class="head"><div><h1>Handover — ${esc(c.name)}</h1><p class="muted">Last working day ${fdate(c.lwd)}. Tick each item when it is done.</p></div></div>
+  <div class="card" style="max-width:720px">${c.items.filter(i => i.who === 'head').map(i => `<label class="row" style="cursor:pointer"><span style="display:flex;gap:10px"><input type="checkbox" data-cl="${i.k}" ${i.done ? 'checked' : ''} ${c.status === 'clearance' ? '' : 'disabled'}><span>${esc(i.t)}${i.done ? `<div class="small muted">✓ ${esc(i.by)}, ${fmtT(i.at)}</div>` : ''}</span></span></label>`).join('')}
+   <div class="sec">HR items</div>${c.items.filter(i => i.who === 'hr').map(i => `<div class="row"><span>${esc(i.t)}</span>${i.done ? '<span class="pill ok">Done</span>' : '<span class="pill grey">With HR</span>'}</div>`).join('')}</div>`, 'exit');
+  $$('[data-cl]').forEach(b => b.onchange = guard(async () => { await api('POST', `/api/exits/${id}/clear`, { key: b.dataset.cl, done: b.checked }); toast('Saved'); vExitClear(id); }));
+}
+async function vExitLetter(arg) {
+  const [id, kind] = String(arg).split('_');
+  loading(PORTAL === 'admin' ? 'exits' : 'exit');
+  const c = await api('GET', `/api/exits/${id}/letter/${kind}`), L = c.letters[kind], he = /female/i.test(c.gender || '') ? ['she', 'her', 'Ms.'] : ['he', 'his', 'Mr.'];
+  const body = kind === 'experience'
+    ? `<p>This is to certify that <b>${he[2]} ${esc(c.name)}</b>${c.father ? `, ${/female/i.test(c.gender || '') ? 'daughter' : 'son'} of ${esc(c.father)}` : ''}${c.cnic ? `, CNIC ${esc(c.cnic)}` : ''}, worked with ${esc(c.letters.firm || S.firmName)} as <b>${esc(c.designation || catName(c.category))}</b> in ${esc(c.section || 'the firm')} from <b>${longDate(c.doj)}</b> to <b>${longDate(c.lwd)}</b>.</p>
+       <p>During this period ${he[0]} worked on audit and related engagements for our clients. We found ${he[1]} conduct and performance satisfactory.</p><p>We wish ${he[1] === 'her' ? 'her' : 'him'} every success in the future.</p>`
+    : `<p>This is to confirm that <b>${he[2]} ${esc(c.name)}</b> (staff code ${esc(c.code || '')}), ${esc(c.designation || catName(c.category))}, has been relieved of ${he[1]} duties with effect from the close of business on <b>${longDate(c.lwd)}</b>, following ${esc(c.type.toLowerCase())}.</p>
+       <p>${he[0].charAt(0).toUpperCase() + he[0].slice(1)} has completed the firm's clearance formalities and has no outstanding dues or firm property, other than as settled in the final settlement.</p>`;
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>
+  <div class="slip letter"><header><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(c.letters.firm || S.firmName)}</div><div class="small right">Ref: <b>${esc(L.number)}</b><br>Date: ${longDate(L.date)}</div></header>
+  <h2 style="text-align:center;margin:10px 0 20px">${kind === 'experience' ? 'EXPERIENCE CERTIFICATE' : 'RELIEVING LETTER'}</h2><p>${kind === 'experience' ? 'To whom it may concern' : esc(c.name)}</p>${body}
+  <div class="sigbox"><p class="small muted" style="margin:0">For and on behalf of ${esc(c.letters.firm || S.firmName)}</p><p style="margin:26px 0 0"><b>${esc(c.letters.signed_by)}</b><br><span class="small">Human Resources</span></p></div></div>`, PORTAL === 'admin' ? 'exits' : 'exit');
+}
+
+/* ======================= TIMESHEETS ======================= */
+const wkAdd = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const dname = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+async function vTimesheet(week) {
+  loading('timesheet');
+  const w = await api('GET', '/api/timesheets/week' + (week ? '?week=' + week : ''));
+  const lock = ['submitted', 'approved'].includes(w.status);
+  // rows keyed by engagement or activity
+  let rows = [];
+  for (const e of w.entries) { const key = e.engagement_id ? 'e' + e.engagement_id : 'a:' + e.activity; let r = rows.find(x => x.key === key); if (!r) rows.push(r = { key, engagement_id: e.engagement_id, activity: e.activity, h: {} }); r.h[e.date] = (r.h[e.date] || 0) + e.hours; }
+  const label = r => { if (r.engagement_id) { const e = w.engagements.find(x => x.id === r.engagement_id); return e ? `<b>${esc(e.client)}</b><div class="small muted">${esc(e.name)}${e.code ? ' · ' + esc(e.code) : ''}</div>` : 'Engagement'; } return `<b>${esc(r.activity)}</b><div class="small muted">Non-chargeable</div>`; };
+  const tag = d => { const h = w.holidays.find(x => x.date === d), l = w.leave.find(x => x.date === d), we = [0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()); return h ? `<div class="small" style="color:var(--bad)">${esc(h.name)}</div>` : l ? `<div class="small" style="color:var(--ok)">${esc(l.name)}</div>` : we ? '<div class="small muted">Weekend</div>' : ''; };
+  const draw = () => {
+    const tot = d => rows.reduce((a, r) => a + (+r.h[d] || 0), 0), all = w.days.reduce((a, d) => a + tot(d), 0), ch = rows.filter(r => r.engagement_id).reduce((a, r) => a + w.days.reduce((b, d) => b + (+r.h[d] || 0), 0), 0);
+    $('#tsg').innerHTML = `<table class="tsgrid"><thead><tr><th style="min-width:200px">Engagement / activity</th>${w.days.map(d => `<th class="num">${dname(d)}${tag(d)}</th>`).join('')}<th class="num">Total</th>${lock ? '' : '<th></th>'}</tr></thead><tbody>
+     ${rows.map((r, i) => `<tr><td>${label(r)}</td>${w.days.map(d => `<td class="num">${lock ? (r.h[d] || '') : `<input type="number" min="0" max="24" step="0.5" data-r="${i}" data-d="${d}" value="${r.h[d] || ''}" class="hin">`}</td>`).join('')}<td class="num"><b>${w.days.reduce((a, d) => a + (+r.h[d] || 0), 0)}</b></td>${lock ? '' : `<td><button class="btn sm ghost" data-del="${i}" aria-label="Remove row">×</button></td>`}</tr>`).join('') || `<tr><td colspan="10" class="muted">No rows yet. Add an engagement or activity below${w.deployed.length ? ', or fill from your attendance' : ''}.</td></tr>`}
+     <tr><td><b>Day total</b></td>${w.days.map(d => `<td class="num"><b style="color:${tot(d) > 12 ? 'var(--bad)' : 'inherit'}">${tot(d) || ''}</b></td>`).join('')}<td class="num"><b>${all}</b></td>${lock ? '' : '<td></td>'}</tr></tbody></table>`;
+    $('#tsum').innerHTML = `<b>${all}</b> hours · <b>${ch}</b> chargeable (${all ? Math.round(ch / all * 100) : 0}%)`;
+    $$('.hin').forEach(inp => inp.oninput = () => { rows[+inp.dataset.r].h[inp.dataset.d] = +inp.value || 0; const tt = rows.reduce((a, r) => a + (+r.h[inp.dataset.d] || 0), 0); $('#tsum').innerHTML = `Unsaved changes · day total ${tt}h`; });
+    $$('[data-del]').forEach(b => b.onclick = () => { rows.splice(+b.dataset.del, 1); draw(); });
+  };
+  const opts = `<optgroup label="Client engagements">${w.engagements.sort((a, b) => (w.deployed.some(d => d.client_id === b.client_id) - w.deployed.some(d => d.client_id === a.client_id)) || a.client.localeCompare(b.client)).map(e => `<option value="e${e.id}">${esc(e.client)} — ${esc(e.name)}${w.deployed.some(d => d.client_id === e.client_id) ? ' ★' : ''}</option>`).join('')}</optgroup><optgroup label="Internal (non-chargeable)">${w.activities.map(a => `<option value="a:${esc(a)}">${esc(a)}</option>`).join('')}</optgroup>`;
+  shell(`<div class="head"><div><h1>Timesheet</h1><p class="muted">Week of ${fdate(w.week_start)} · <span id="tsum"></span></p></div>
+   <div class="acts"><a class="btn ghost sm" href="#timesheet-${wkAdd(w.week_start, -7)}">‹ Previous</a><a class="btn ghost sm" href="#timesheet">This week</a><a class="btn ghost sm" href="#timesheet-${wkAdd(w.week_start, 7)}">Next ›</a></div></div>
+  ${w.status === 'returned' ? `<div class="errs">Returned by your reporting head${w.comment ? ': ' + esc(w.comment) : ''}. Fix it and submit again.</div>` : ''}
+  <div class="card"><div class="cardhd"><h2>Hours ${pill({ draft: 'Draft', submitted: 'Submitted', approved: 'Approved', returned: 'Returned' }[w.status] || 'Draft')}</h2>${!lock && w.deployed.length && w.attendance.length ? '<button class="btn soft sm" id="fill">Fill from attendance</button>' : ''}</div>
+   <div class="scroll" id="tsg"></div>
+   ${lock ? `<p class="muted small" style="margin-top:12px">${w.status === 'approved' ? 'Approved and locked.' : 'Waiting for your reporting head to approve.'}</p>` : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><select id="addsel" style="max-width:420px"><option value="">+ Add engagement or activity…</option>${opts}</select></div>
+   <div class="actions"><span class="small muted">★ = clients you are deployed to this week. Hours in half-hour steps.</span><span style="display:flex;gap:8px"><button class="btn ghost" id="save">Save draft</button><button class="btn" id="sub">Submit for approval</button></span></div>`}</div>`, 'timesheet');
+  draw();
+  if (lock) return;
+  $('#addsel').onchange = e => { const v = e.target.value; if (!v || rows.some(r => r.key === v)) { e.target.value = ''; return; } rows.push(v.startsWith('e') ? { key: v, engagement_id: +v.slice(1), h: {} } : { key: v, activity: v.slice(2), h: {} }); e.target.value = ''; draw(); };
+  if ($('#fill')) $('#fill').onclick = () => {
+    for (const a of w.attendance) { if (!a.hours) continue; const e = w.engagements.find(x => x.client_id === a.client_id) || (a.client_id ? null : null); const key = e ? 'e' + e.id : 'a:Firm admin';
+      let r = rows.find(x => x.key === key); if (!r) rows.push(r = e ? { key, engagement_id: e.id, h: {} } : { key, activity: 'Firm admin', h: {} }); if (!r.h[a.date]) r.h[a.date] = Math.round(a.hours * 2) / 2; }
+    draw(); toast('Filled from your check-in and check-out times — adjust as needed');
+  };
+  const payload = () => ({ week_start: w.week_start, entries: rows.flatMap(r => w.days.filter(d => +r.h[d] > 0).map(d => ({ date: d, engagement_id: r.engagement_id || null, activity: r.engagement_id ? null : r.activity, hours: +r.h[d] }))) });
+  $('#save').onclick = guard(async () => { await api('PUT', '/api/timesheets/week', payload()); toast('Saved'); vTimesheet(w.week_start); });
+  $('#sub').onclick = guard(async () => { await api('PUT', '/api/timesheets/week', { ...payload(), submit: true }); toast('Submitted for approval'); vTimesheet(w.week_start); });
+}
+async function tsReviewModal(staffId, week, after) {
+  const w = await api('GET', `/api/timesheets/week?staff=${staffId}&week=${week}`);
+  const by = {}; w.entries.forEach(e => { const k = e.engagement_id ? (w.engagements.find(x => x.id === e.engagement_id)?.client + ' — ' + w.engagements.find(x => x.id === e.engagement_id)?.name) : e.activity + ' (internal)'; by[k] = by[k] || {}; by[k][e.date] = (by[k][e.date] || 0) + e.hours; });
+  modal(`<h2>Timesheet — week of ${fdate(week)}</h2><div class="scroll"><table><thead><tr><th>Engagement / activity</th>${w.days.map(d => `<th class="num">${dname(d)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${Object.entries(by).map(([k, h]) => `<tr><td>${esc(k)}</td>${w.days.map(d => `<td class="num">${h[d] || ''}</td>`).join('')}<td class="num"><b>${Object.values(h).reduce((a, b) => a + b, 0)}</b></td></tr>`).join('')}</tbody></table></div>
+   ${w.status === 'submitted' ? `<label class="f" style="margin-top:12px">Comment (needed if you return it)<input id="tc"></label><div class="actions"><button class="btn ghost" id="tr">Return for changes</button><button class="btn" id="ta">Approve</button></div>` : `<p class="muted">Status: ${esc(w.status)}</p><div class="actions"><span></span><button class="btn" data-close>Close</button></div>`}`,
+    (m, close) => { const go = async action => { await api('POST', '/api/timesheets/review', { staff_id: staffId, week_start: week, action, comment: m.querySelector('#tc').value }); close(); toast(action === 'approve' ? 'Approved' : 'Returned'); after(); };
+      if (m.querySelector('#ta')) { m.querySelector('#ta').onclick = guard(() => go('approve')); m.querySelector('#tr').onclick = guard(async () => { if (!m.querySelector('#tc').value.trim()) return toast('Add a comment saying what to change'); await go('return'); }); } });
+}
+let tsTab = 'approve', tsF = { month: '', partner: '' };
+async function vTimesheets(tab) {
+  const nav = PORTAL === 'admin' ? 'timesheets' : tab === 'report' ? 'tsreport' : 'tsapprove';
+  if (tab) tsTab = tab;
+  loading(nav);
+  const tabs = [['approve', 'Approvals'], ['report', 'Hours & chargeability'], ...(adminUI() ? [['eng', 'Engagements']] : [])];
+  let body = '';
+  if (tsTab === 'approve') {
+    const p = await api('GET', '/api/timesheets/pending');
+    body = `<div class="card"><h2>Waiting for approval (${p.length})</h2>${p.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Week</th><th class="num">Hours</th><th class="num">Chargeable</th><th>Submitted</th><th></th></tr></thead><tbody>${p.map(r => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.code || '')}</div></td><td>${fdate(r.week_start)}</td><td class="num">${r.total}</td><td class="num">${r.chargeable} (${r.total ? Math.round(r.chargeable / r.total * 100) : 0}%)</td><td>${fdate(r.submitted)}</td><td class="right"><button class="btn sm" data-rv="${r.staff_id}_${r.week_start}">Review</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing waiting.</p>'}</div>`;
+  } else if (tsTab === 'report') {
+    const m = tsF.month || monthNow(), last = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
+    const r = await api('GET', `/api/timesheets/report?from=${m}-01&to=${m}-${last}${tsF.partner ? '&partner=' + tsF.partner : ''}`);
+    const tot = r.byPerson.reduce((a, x) => a + x.total, 0), ch = r.byPerson.reduce((a, x) => a + x.chargeable, 0);
+    body = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><input type="month" id="tsm" value="${m}" style="width:auto;border-radius:999px">${groupPicker('tsp', tsF.partner)}</div>
+     <div class="grid g4"><div class="card ktile"><h3>Hours logged</h3><div class="num">${Math.round(tot)}</div></div><div class="card ktile"><h3>Chargeable</h3><div class="num">${Math.round(ch)}</div></div><div class="card ktile"><h3>Chargeability</h3><div class="row2"><div class="num">${tot ? Math.round(ch / tot * 100) : 0}%</div>${gauge(tot ? ch / tot : 0, 'billed')}</div></div><div class="card ktile"><h3>Missing last week</h3><div class="num">${r.missing_last_week.length}</div><div class="sub">${esc(r.missing_last_week.slice(0, 3).map(x => x.name).join(', '))}${r.missing_last_week.length > 3 ? '…' : ''}</div></div></div>
+     <div class="card" style="margin-top:14px"><h2>By engagement</h2><div class="scroll"><table class="stack"><thead><tr><th>Client / engagement</th><th>Type</th><th class="num">Hours this month</th><th class="num">People</th><th style="min-width:180px">Budget used (to date)</th></tr></thead><tbody>${r.byEng.map(e => `<tr><td><b>${esc(e.client)}</b><div class="small muted">${esc(e.name)} ${e.code ? '· ' + esc(e.code) : ''}</div></td><td>${esc(e.kind)}</td><td class="num">${e.hours}</td><td class="num">${e.people}</td><td>${e.budget ? `<div class="bar"><i style="width:${Math.min(100, e.to_date / e.budget * 100)}%;background:${e.to_date > e.budget ? 'var(--bad)' : 'var(--p2)'}"></i></div><span class="small muted">${Math.round(e.to_date)} of ${e.budget} h (${Math.round(e.to_date / e.budget * 100)}%)</span>` : '<span class="muted small">No budget</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No chargeable hours.</td></tr>'}</tbody></table></div></div>
+     <div class="grid g21" style="margin-top:14px"><div class="card"><h2>By person</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Sub-section</th><th class="num">Total</th><th class="num">Chargeable</th><th style="min-width:140px">Chargeability</th></tr></thead><tbody>${r.byPerson.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.sub)}</td><td class="num">${p.total}</td><td class="num">${p.chargeable}</td><td><div class="bar"><i style="width:${p.pct}%"></i></div><span class="small muted">${p.pct}%</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No hours.</td></tr>'}</tbody></table></div></div>
+      <div class="card"><h2>Non-chargeable time</h2>${r.byActivity.map(a => `<div class="row"><span>${esc(a.activity)}</span><b>${a.hours} h</b></div>`).join('') || '<p class="muted">None.</p>'}</div></div>`;
+  } else {
+    const [engs, clients] = await Promise.all([api('GET', '/api/engagements?all=1'), api('GET', '/api/clients')]);
+    body = `<div class="card"><div class="cardhd"><h2>Engagements (${engs.length})</h2><button class="btn sm" id="neweng">+ New engagement</button></div><div class="scroll"><table class="stack"><thead><tr><th>Client / engagement</th><th>Type</th><th>Partner group</th><th>Period</th><th style="min-width:160px">Hours vs budget</th><th></th></tr></thead><tbody>
+     ${engs.map(e => `<tr><td><b>${esc(e.client)}</b><div class="small muted">${esc(e.name)} ${e.code ? '· ' + esc(e.code) : ''}${e.active ? '' : ' · inactive'}</div></td><td>${esc(e.kind)}</td><td>${esc(e.partner || '—')}</td><td class="small">${fdate(e.period_from)} – ${fdate(e.period_to)}</td><td>${e.budget_hours ? `<div class="bar"><i style="width:${Math.min(100, e.actual / e.budget_hours * 100)}%;background:${e.actual > e.budget_hours ? 'var(--bad)' : 'var(--p2)'}"></i></div><span class="small muted">${Math.round(e.actual)} / ${e.budget_hours} h</span>` : `<span class="small muted">${Math.round(e.actual)} h</span>`}</td><td class="right"><button class="btn sm ghost" data-ee="${e.id}">Edit</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No engagements yet.</td></tr>'}</tbody></table></div></div>`;
+    setTimeout(() => { const form = e => modal(`<h2>${e ? 'Edit' : 'New'} engagement</h2><form class="grid" id="enf"><label class="f">Client<select name="client_id" required><option value="">Select…</option>${clients.map(c => `<option value="${c.id}" ${e?.client_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <div class="grid g2"><label class="f">Engagement name<input name="name" required value="${esc(e?.name || '')}" placeholder="e.g. Statutory audit FY2026"></label><label class="f">Code<input name="code" value="${esc(e?.code || '')}"></label>
+      <label class="f">Type<select name="kind">${['Statutory audit', 'Internal audit', 'Tax', 'Advisory', 'Review / limited assurance', 'Other'].map(k => `<option ${e?.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label><label class="f">Partner group<select name="partner_id"><option value="">—</option>${ORG.map(o => `<option value="${o.id}" ${e?.partner_id === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
+      <label class="f">Budget hours<input type="number" name="budget_hours" value="${e?.budget_hours || ''}"></label><span></span><label class="f">From<input type="date" name="period_from" value="${esc(e?.period_from || '')}"></label><label class="f">To<input type="date" name="period_to" value="${esc(e?.period_to || '')}"></label></div>
+      ${e ? `<label class="chk"><input type="checkbox" name="active" ${e.active ? 'checked' : ''}>Active (staff can log time to it)</label>` : ''}<p class="err" id="ene"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+      (m, close) => m.querySelector('#enf').onsubmit = async ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); try { await api('POST', '/api/engagements', { ...f, id: e?.id, active: e ? !!f.active : true }); close(); vTimesheets(); } catch (er) { m.querySelector('#ene').textContent = er.message; } });
+      $('#neweng').onclick = () => form(null); $$('[data-ee]').forEach(b => b.onclick = () => form(engs.find(x => x.id === +b.dataset.ee))); });
+  }
+  shell(`<div class="head"><div><h1>Timesheets</h1><p class="muted">Weekly hours against client engagements. ${PORTAL === 'admin' ? 'Reporting heads approve their team; HR can approve anyone.' : 'Approve your team\'s weeks and see hours by client.'}</p></div>${PORTAL === 'emp' && ME.staff_id ? '<div class="acts"><a class="btn ghost" href="#timesheet">My timesheet</a></div>' : ''}</div>${tabsHtml(tabs, tsTab, 'tt2')}${body}`, nav);
+  $$('[data-tt2]').forEach(b => b.onclick = () => { tsTab = b.dataset.tt2; vTimesheets(); });
+  $$('[data-rv]').forEach(b => b.onclick = guard(() => { const [s, w] = b.dataset.rv.split('_'); return tsReviewModal(+s, w, () => vTimesheets()); }));
+  if ($('#tsm')) $('#tsm').onchange = e => { tsF.month = e.target.value; vTimesheets(); };
+  if ($('#tsp')) $('#tsp').onchange = e => { tsF.partner = e.target.value; vTimesheets(); };
+}
+
+/* ======================= ARTICLESHIP & CPD ======================= */
+let DEVC = null;
+const devCfg = async () => DEVC || (DEVC = await api('GET', '/api/dev/config'));
+async function vTrainees(id) {
+  if (id) return vTrainee(id);
+  const nav = 'trainees'; loading(nav);
+  const rows = await api('GET', '/api/articles');
+  const alerts = rows.filter(r => r.alerts.some(a => a.level));
+  shell(`<div class="head"><div><h1>Trainees & articles</h1><p class="muted">Training contracts, practical hours and exam progress for CA and ACCA trainees.</p></div>${canApprove() ? '<div class="acts"><button class="btn ghost" id="req">Requirements</button></div>' : ''}</div>
+  <div class="grid g4"><div class="card ktile"><h3>Trainees</h3><div class="num">${rows.length}</div><div class="sub">${rows.filter(r => r.body === 'ICAP').length} ICAP · ${rows.filter(r => r.body === 'ACCA').length} ACCA</div></div>
+   <div class="card ktile"><h3>Needing attention</h3><div class="num" style="color:${alerts.length ? 'var(--bad)' : 'inherit'}">${alerts.length}</div><div class="sub">Contract ending, hours behind or details missing</div></div>
+   <div class="card ktile"><h3>Papers passed</h3><div class="num">${rows.reduce((a, r) => a + r.passed.length, 0)}</div><div class="sub">Across all trainees</div></div>
+   <div class="card ktile"><h3>Average progress</h3><div class="row2"><div class="num">${rows.length ? Math.round(rows.reduce((a, r) => a + r.elapsed, 0) / rows.length) : 0}%</div>${gauge(rows.length ? rows.reduce((a, r) => a + r.elapsed, 0) / rows.length / 100 : 0, 'of period')}</div></div></div>
+  <div class="card" style="margin-top:14px"><div class="scroll"><table class="stack"><thead><tr><th>Trainee</th><th>Body</th><th style="min-width:150px">Contract period</th><th style="min-width:150px">Practical hours</th><th class="num">Papers</th><th>Alerts</th></tr></thead><tbody>
+   ${rows.map(r => `<tr class="click" data-go="#trainees-${r.id}"><td><div style="display:flex;gap:10px;align-items:center">${avatar(r.name, 'sm')}<div><b>${esc(r.name)}</b><div class="small muted">${esc(r.code || '')} · ${esc(r.crn || 'no reg. no.')}</div></div></div></td><td><span class="pill" style="${CATPILL[r.category] || ''}">${r.body}</span></td>
+    <td><div class="bar"><i style="width:${r.elapsed}%"></i></div><span class="small muted">${fdate(r.start)} → ${fdate(r.end)}</span></td><td><div class="bar"><i style="width:${Math.min(100, r.hours / (r.required_hours || 1) * 100)}%;background:var(--c6)"></i></div><span class="small muted">${r.hours.toLocaleString()} of ${(r.required_hours || 0).toLocaleString()}</span></td>
+    <td class="num">${r.passed.length}</td><td>${r.alerts.map(a => `<span class="pill ${a.level}" style="margin:2px 2px 0 0">${esc(a.text)}</span>`).join('') || '<span class="pill ok">On track</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No trainees.</td></tr>'}</tbody></table></div></div>`, nav);
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  if ($('#req')) $('#req').onclick = guard(async () => { const c = await devCfg();
+    modal(`<h2>Training & CPD requirements</h2><p class="small muted">Firm settings. Set these to the institutes' current rules.</p><form id="rqf" class="grid">
+     ${['ICAP', 'ACCA'].map(b => `<div class="sec">${b} training contract</div><div class="grid g2"><label class="f">Months<input type="number" name="a_${b}_months" value="${c.articles[b]?.months || 36}"></label><label class="f">Practical hours required<input type="number" name="a_${b}_hours" value="${c.articles[b]?.hours || 0}"></label></div>`).join('')}
+     <label class="f">Warn this many days before a contract ends<input type="number" name="alert_days" value="${c.articles.alert_days || 90}"></label>
+     ${['ICAP', 'ACCA', 'OTHER'].map(b => `<div class="sec">${b === 'OTHER' ? 'Other bodies' : b} CPD per year</div><div class="grid g2"><label class="f">Hours / units<input type="number" name="c_${b}_hours" value="${c.cpd[b]?.hours || 40}"></label><label class="f">Of which structured / verifiable<input type="number" name="c_${b}_structured" value="${c.cpd[b]?.structured || 0}"></label></div>`).join('')}
+     <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, (m, close) => m.querySelector('#rqf').onsubmit = guard(async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      await api('PUT', '/api/dev/config', { articles: { ICAP: { months: +f.a_ICAP_months, hours: +f.a_ICAP_hours }, ACCA: { months: +f.a_ACCA_months, hours: +f.a_ACCA_hours }, alert_days: +f.alert_days }, cpd: Object.fromEntries(['ICAP', 'ACCA', 'OTHER'].map(b => [b, { hours: +f[`c_${b}_hours`], structured: +f[`c_${b}_structured`] }])) });
+      DEVC = null; close(); toast('Saved'); vTrainees(); })); });
+}
+async function vTrainee(id) {
+  const nav = PORTAL === 'admin' ? 'trainees' : +id === sid0() ? 'articles' : 'trainees';
+  loading(nav);
+  const [t, C] = await Promise.all([api('GET', '/api/articles/' + id), devCfg()]);
+  const ver = (kind, r) => r.verified_by ? '<span class="pill ok">Verified</span>' : t.is_hr ? `<button class="btn sm ghost" data-ver="${kind}_${r.id}">Verify</button>` : '<span class="pill grey">Not verified</span>';
+  const del = (kind, r) => t.is_hr || (t.can_edit && !r.verified_by) ? `<button class="btn sm ghost" data-del2="${kind}_${r.id}" aria-label="Remove">×</button>` : '';
+  shell(`${PORTAL === 'admin' || +id !== sid0() ? back('#trainees', 'All trainees') : ''}<div class="head"><div><p class="muted small" style="margin:0">${esc(t.code || '')} · ${esc(t.section || '')}</p><h1>${+id === sid0() ? 'My articles' : esc(t.name)}</h1><p class="muted">${t.body} trainee · ${esc(t.crn || 'registration number not on file')}</p></div>${t.is_hr ? '<div class="acts"><button class="btn ghost" id="ec">Edit training contract</button></div>' : ''}</div>
+  ${t.alerts.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">${t.alerts.map(a => `<span class="pill ${a.level}">${esc(a.text)}</span>`).join('')}</div>` : ''}
+  <div class="grid g4"><div class="card ktile"><h3>Training period</h3><div class="row2"><div><div class="num">${t.elapsed}%</div><div class="sub">${fdate(t.start)} → ${fdate(t.end)}</div></div>${gauge(t.elapsed / 100, 'elapsed')}</div></div>
+   <div class="card ktile"><h3>Practical hours</h3><div class="row2"><div><div class="num">${t.hours.toLocaleString()}</div><div class="sub">of ${(t.required_hours || 0).toLocaleString()} · ${Math.round(t.hours_timesheets)} from timesheets</div></div>${gauge(t.required_hours ? t.hours / t.required_hours : 0, 'logged', 'var(--c6)')}</div></div>
+   <div class="card ktile"><h3>Papers passed / exempt</h3><div class="num">${t.passed.length}</div><div class="sub">${t.exams.length} attempts recorded</div></div>
+   <div class="card ktile"><h3>Contract</h3><div class="num" style="font-size:24px">${esc(t.contract?.contract_no || '—')}</div><div class="sub">Principal: ${esc(t.contract?.principal || '—')}</div></div></div>
+  <div class="grid g2" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><h2>Exam attempts</h2>${t.can_edit ? '<button class="btn sm" id="addex">+ Add attempt</button>' : ''}</div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Paper</th><th>Session</th><th>Result</th><th></th></tr></thead><tbody>${t.exams.map(e => `<tr><td><b>${esc(e.paper)}</b><div class="small muted">${esc(e.level)}</div></td><td>${esc(e.session)}</td><td>${pill(e.result === 'Pass' || e.result === 'Exempt' ? 'Approved' : e.result === 'Awaited' ? 'Pending' : 'Rejected').replace(/>[^<]+</, `>${esc(e.result)}${e.marks ? ' · ' + e.marks : ''}<`)}${e.result === 'Awaited' && t.can_edit ? ` <button class="btn sm ghost" data-res="${e.id}">Enter result</button>` : ''}</td><td class="right nowrap">${ver('exam', e)}${del('exam', e)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">None recorded.</td></tr>'}</tbody></table></div></div>
+   <div class="card"><div class="cardhd"><h2>Practical training log</h2>${t.can_edit ? '<button class="btn sm" id="addlog">+ Add hours</button>' : ''}</div>
+    ${t.log.map(l => `<div class="prow"><div class="t"><b>${esc(l.area)} · ${l.hours} h</b><span>${fdate(l.from_date)} – ${fdate(l.to_date)}${l.client ? ' · ' + esc(l.client) : ''}${l.supervisor ? ' · supervised by ' + esc(l.supervisor) : ''}</span></div>${ver('log', l)}${del('log', l)}</div>`).join('') || '<p class="muted">Nothing added by hand.</p>'}
+    ${t.from_timesheets.length ? `<div class="sec">From approved timesheets</div>${t.from_timesheets.map(x => `<div class="row"><span>${esc(x.client)} · ${esc(x.area)}</span><b>${x.hours} h</b></div>`).join('')}` : ''}</div></div>`, nav);
+  $$('[data-ver]').forEach(b => b.onclick = guard(async () => { const [k, i] = b.dataset.ver.split('_'); await api('POST', `/api/training/${k}/${i}/verify`); vTrainee(id); }));
+  $$('[data-del2]').forEach(b => b.onclick = () => ask('Remove this entry?', async () => { const [k, i] = b.dataset.del2.split('_'); await api('DELETE', `/api/training/${k}/${i}`); vTrainee(id); }, 'Remove'));
+  $$('[data-res]').forEach(b => b.onclick = () => modal(`<h2>Enter result</h2><form id="rsf" class="grid"><label class="f">Result<select name="result">${C.results.filter(r => r !== 'Awaited').map(r => `<option>${r}</option>`).join('')}</select></label><label class="f">Marks (optional)<input type="number" name="marks"></label><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+    (m, close) => m.querySelector('#rsf').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/exams/' + b.dataset.res, Object.fromEntries(new FormData(e.target))); close(); vTrainee(id); })));
+  if ($('#addex')) $('#addex').onclick = () => modal(`<h2>Add exam attempt</h2><form id="exf" class="grid"><div class="grid g2"><label class="f">Level<select name="level">${(C.levels[t.body] || []).map(l => `<option>${l}</option>`).join('')}</select></label><label class="f">Session<input name="session" required placeholder="${t.body === 'ICAP' ? 'Spring 2027' : 'Mar 2027'}"></label></div>
+    <label class="f">Paper<input name="paper" required placeholder="${t.body === 'ICAP' ? 'e.g. CAF-6 Management Accounting' : 'e.g. FM Financial Management'}"></label><div class="grid g2"><label class="f">Result<select name="result">${C.results.map(r => `<option>${r}</option>`).join('')}</select></label><label class="f">Marks<input type="number" name="marks"></label></div>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Add</button></div></form>`, (m, close) => m.querySelector('#exf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/articles/${id}/exams`, { ...Object.fromEntries(new FormData(e.target)), body: t.body }); close(); vTrainee(id); }));
+  if ($('#addlog')) $('#addlog').onclick = () => modal(`<h2>Add practical training hours</h2><form id="lgf" class="grid"><label class="f">Area<select name="area">${C.areas.map(a => `<option>${a}</option>`).join('')}</select></label><div class="grid g2"><label class="f">From<input type="date" name="from_date" required></label><label class="f">To<input type="date" name="to_date" required></label>
+    <label class="f">Hours<input type="number" step="0.5" name="hours" required></label><label class="f">Client<input name="client"></label></div><label class="f">Supervisor<input name="supervisor"></label><label class="f">Notes<input name="notes"></label>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Add</button></div></form>`, (m, close) => m.querySelector('#lgf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/articles/${id}/log`, Object.fromEntries(new FormData(e.target))); close(); vTrainee(id); }));
+  if ($('#ec')) $('#ec').onclick = () => modal(`<h2>Training contract</h2><form id="tcf" class="grid"><div class="grid g2"><label class="f">Body<select name="body"><option ${t.body === 'ICAP' ? 'selected' : ''}>ICAP</option><option ${t.body === 'ACCA' ? 'selected' : ''}>ACCA</option></select></label><label class="f">Contract number<input name="contract_no" value="${esc(t.contract?.contract_no || '')}"></label>
+    <label class="f">Start<input type="date" name="start_date" value="${esc(t.contract?.start_date || t.start || '')}"></label><label class="f">End<input type="date" name="end_date" value="${esc(t.contract?.end_date || t.end || '')}"></label>
+    <label class="f">Required practical hours<input type="number" name="required_hours" value="${t.contract?.required_hours || ''}" placeholder="${t.required_hours}"></label><label class="f">Principal (partner)<input name="principal" value="${esc(t.contract?.principal || '')}"></label></div>
+    <label class="f">Notes<input name="notes" value="${esc(t.contract?.notes || '')}"></label><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, (m, close) => m.querySelector('#tcf').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/articles/' + id, Object.fromEntries(new FormData(e.target))); close(); vTrainee(id); }));
+}
+let cpdYear = null;
+async function vCpdAdmin(id) {
+  if (id) return vCpd(id);
+  loading('cpd');
+  const y = cpdYear || +today().slice(0, 4), d = await api('GET', '/api/cpd?year=' + y);
+  const flat = d.people.flatMap(p => p.status.map(s => ({ ...s, p })));
+  shell(`<div class="head"><div><h1>CPD</h1><p class="muted">Continuing professional development for qualified staff, against each body's yearly requirement.</p></div><div class="acts"><select id="cy" style="width:auto;border-radius:999px">${[0, 1, 2].map(i => `<option ${y === +today().slice(0, 4) - i ? 'selected' : ''}>${+today().slice(0, 4) - i}</option>`).join('')}</select></div></div>
+  <div class="grid g3"><div class="card ktile"><h3>Members tracked</h3><div class="num">${d.people.length}</div></div><div class="card ktile"><h3>Behind schedule</h3><div class="num" style="color:${flat.some(f => f.warn) ? 'var(--bad)' : 'inherit'}">${flat.filter(f => f.warn).length}</div><div class="sub">Below the pro-rata hours for this point of the year</div></div><div class="card ktile"><h3>Hours logged</h3><div class="num">${Math.round(flat.reduce((a, f) => a + f.hours, 0))}</div></div></div>
+  <div class="card" style="margin-top:14px"><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Body</th><th style="min-width:200px">Hours ${y}</th><th>Structured</th><th></th></tr></thead><tbody>${flat.map(f => `<tr class="click" data-go="#cpd-${f.p.staff_id}"><td><b>${esc(f.p.name)}</b><div class="small muted">${esc(f.p.code || '')}</div></td><td>${esc(f.body)}</td><td><div class="bar"><i style="width:${f.pct}%;background:${f.warn ? 'var(--bad)' : 'var(--ok)'}"></i></div><span class="small muted">${f.hours} of ${f.required}</span></td><td>${f.structured} of ${f.structured_required}</td><td>${f.short ? `<span class="pill ${f.warn ? 'bad' : 'warn'}">${f.short} h short</span>` : '<span class="pill ok">Met</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No qualified members on file. Members are picked up from professional qualifications marked as member / qualified.</td></tr>'}</tbody></table></div></div>`, 'cpd');
+  $('#cy').onchange = e => { cpdYear = +e.target.value; vCpdAdmin(); };
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+}
+async function vCpd(id) {
+  const self = !id || +id === sid0(), nav = PORTAL === 'admin' ? 'cpd' : 'mycpd'; loading(nav);
+  const y = cpdYear || +today().slice(0, 4), d = await api('GET', `/api/cpd?year=${y}${self ? '' : '&staff=' + id}`);
+  if (!d) return shell('<div class="card"><p>Your login is not linked to a staff record.</p></div>', nav);
+  shell(`${PORTAL === 'admin' ? back('#cpd', 'All members') : ''}<div class="head"><div><h1>${self ? 'My CPD' : 'CPD — ' + esc(d.name)}</h1><p class="muted">${d.bodies.length ? 'Requirement for ' + esc(d.bodies.join(', ')) : 'No professional membership on file yet — you can still log CPD.'} · ${y}</p></div>${d.can_edit ? '<div class="acts"><button class="btn" id="addc">+ Add CPD</button></div>' : ''}</div>
+  <div class="grid g3">${d.status.map(s => `<div class="card ktile"><h3>${esc(s.body)}</h3><div class="row2"><div><div class="num">${s.hours}<span style="font-size:18px;color:var(--mute)">/${s.required}</span></div><div class="sub">${s.structured} structured of ${s.structured_required} · ${s.short ? `<span class="${s.warn ? 'down' : ''}">${s.short} h to go</span>` : '<span class="up">requirement met</span>'}</div></div>${gauge(s.pct / 100, s.pct + '%', s.warn ? 'var(--bad)' : 'var(--ok)')}</div></div>`).join('') || '<div class="card"><p class="muted">No requirement set.</p></div>'}</div>
+  <div class="card" style="margin-top:14px"><h2>Activities ${y}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Activity</th><th>Body</th><th class="num">Hours</th><th>Type</th><th></th></tr></thead><tbody>${d.rows.map(r => `<tr><td class="nowrap">${fdate(r.date)}</td><td><b>${esc(r.title)}</b><div class="small muted">${esc(r.provider || '')}${r.file_id ? ` · <a href="/api/files/${r.file_id}" target="_blank" rel="noopener">certificate</a>` : ''}</div></td><td>${esc(r.body)}</td><td class="num">${r.hours}</td><td>${r.structured ? 'Structured' : 'Unstructured'}</td><td class="right nowrap">${r.verified_by ? '<span class="pill ok">Verified</span>' : isHR() ? `<button class="btn sm ghost" data-ver="cpd_${r.id}">Verify</button>` : ''}${isHR() || (d.can_edit && !r.verified_by) ? `<button class="btn sm ghost" data-del2="cpd_${r.id}">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing logged this year.</td></tr>'}</tbody></table></div></div>`, nav);
+  $$('[data-ver]').forEach(b => b.onclick = guard(async () => { await api('POST', `/api/training/cpd/${b.dataset.ver.split('_')[1]}/verify`); vCpd(id); }));
+  $$('[data-del2]').forEach(b => b.onclick = () => ask('Remove this CPD entry?', async () => { await api('DELETE', `/api/training/cpd/${b.dataset.del2.split('_')[1]}`); vCpd(id); }, 'Remove'));
+  if ($('#addc')) $('#addc').onclick = () => modal(`<h2>Add CPD</h2><form id="cf" class="grid"><div class="grid g2"><label class="f">Body<select name="body">${[...new Set([...d.bodies, 'ICAP', 'ACCA'])].map(b => `<option>${esc(b)}</option>`).join('')}</select></label><label class="f">Date<input type="date" name="date" required value="${today()}"></label></div>
+   <label class="f">Activity / course<input name="title" required></label><div class="grid g2"><label class="f">Provider<input name="provider"></label><label class="f">Hours / units<input type="number" step="0.5" name="hours" required></label></div>
+   <label class="chk"><input type="checkbox" name="structured" checked>Structured / verifiable</label><label class="f">Certificate (PDF or image, optional)<input type="file" name="file" accept=".pdf,image/*"></label><p class="err" id="ce"></p>
+   <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Add</button></div></form>`, (m, close) => m.querySelector('#cf').onsubmit = async e => { e.preventDefault(); const f = e.target;
+    try { let file_id = null; const sidT = self ? sid0() : +id; if (f.file.files[0]) { const fd = new FormData(); fd.append('file', f.file.files[0]); fd.append('kind', 'cpd_cert'); file_id = (await api('POST', `/api/staff/${sidT}/files`, fd, true)).id; }
+      await api('POST', '/api/cpd', { staff_id: self ? undefined : +id, body: f.body.value, date: f.date.value, title: f.title.value, provider: f.provider.value, hours: f.hours.value, structured: f.structured.checked, file_id }); close(); vCpd(id); } catch (er) { m.querySelector('#ce').textContent = er.message; } });
+}
+
+/* ======================= TEAM CALENDAR ======================= */
+const CALT = { leave: ['Leave', '#2E8B57', '#E3F3E8'], client: ['At client', '#4F2D7F', '#EFE7FA'], holiday: ['Holiday', '#C0392B', '#FCE7E4'], probation: ['Probation ends', '#A86200', '#FCEFD9'], articles: ['Contract ends', '#4B57B8', '#E5E8FA'], birthday: ['Birthday', '#B0458B', '#F7E4F0'] };
+let calF = { month: '', partner: '', off: ['client'] };
+async function vCalendar() {
+  loading('calendar');
+  const m = calF.month || monthNow(), d = await api('GET', `/api/calendar?month=${m}${calF.partner ? '&partner=' + calF.partner : ''}`);
+  const ev = d.events.filter(e => !calF.off.includes(e.type));
+  const first = new Date(m + '-01T00:00:00Z'), lead = (first.getUTCDay() + 6) % 7, days = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate();
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`)];
+  while (cells.length % 7) cells.push(null);
+  const on = ds => ev.filter(e => e.from <= ds && e.to >= ds).sort((a, b) => Object.keys(CALT).indexOf(a.type) - Object.keys(CALT).indexOf(b.type));
+  const chip = e => `<span class="evc" style="color:${CALT[e.type][1]};background:${CALT[e.type][2]}" title="${esc(e.title)}">${e.type === 'holiday' ? esc(e.title) : esc((e.person || e.title).split(' ')[0])}${e.type === 'client' ? ' @ ' + esc(e.client.split(' ')[0]) : e.type === 'leave' && e.status === 'Pending' ? ' (req.)' : ''}</span>`;
+  const shift = n => { const x = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)); return x.toISOString().slice(0, 7); };
+  shell(`<div class="head"><div><h1>Team calendar</h1><p class="muted">${isHR() ? 'Everyone' : PARTNER.length ? 'Your partner group' : 'Your team and sub-section'}: leave, client deployments, holidays and key dates.</p></div>
+   <div class="acts"><button class="btn ghost sm" data-mv="-1">‹</button><span class="chip">${icon('cal')}${new Date(m + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</span><button class="btn ghost sm" data-mv="1">›</button>${groupPicker('calp', calF.partner)}</div></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${Object.entries(CALT).map(([k, [t, c, bg]]) => `<button class="evc tg ${calF.off.includes(k) ? 'off' : ''}" data-tg="${k}" style="color:${c};background:${bg}">${t} · ${d.events.filter(e => e.type === k).length}</button>`).join('')}</div>
+  <div class="card cal" style="padding:10px"><div class="calg">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="calh">${x}</div>`).join('')}
+   ${cells.map(ds => { if (!ds) return '<div class="calc empty"></div>'; const list = on(ds), wk = d.weekend.includes(new Date(ds + 'T00:00:00Z').getUTCDay());
+     return `<div class="calc ${wk ? 'wk' : ''} ${ds === today() ? 'today' : ''}" data-day="${ds}"><div class="cdn">${+ds.slice(8)}</div><div class="evs">${list.slice(0, 3).map(chip).join('')}${list.length > 3 ? `<span class="more">+${list.length - 3} more</span>` : ''}</div><div class="dots">${[...new Set(list.map(e => e.type))].map(t => `<i style="background:${CALT[t][1]}"></i>`).join('')}</div></div>`; }).join('')}</div></div>`, 'calendar');
+  $$('[data-mv]').forEach(b => b.onclick = () => { calF.month = shift(+b.dataset.mv); vCalendar(); });
+  $$('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; calF.off = calF.off.includes(k) ? calF.off.filter(x => x !== k) : [...calF.off, k]; vCalendar(); });
+  if ($('#calp')) $('#calp').onchange = e => { calF.partner = e.target.value; vCalendar(); };
+  $$('[data-day]').forEach(c => c.onclick = () => { const list = on(c.dataset.day); if (!list.length) return; modal(`<h2>${longDate(c.dataset.day)}</h2>${list.map(e => `<div class="prow"><span class="evc" style="color:${CALT[e.type][1]};background:${CALT[e.type][2]}">${CALT[e.type][0]}</span><div class="t"><b>${esc(e.title)}</b><span>${e.from !== e.to ? fdate(e.from) + ' – ' + fdate(e.to) : ''}${e.status === 'Pending' ? ' · waiting for approval' : ''}</span></div></div>`).join('')}<div class="actions"><span></span><button class="btn" data-close>Close</button></div>`); });
+}
+
+/* ======================= ANNOUNCEMENTS ======================= */
+const ANNC = { Notice: ['#4F2D7F', '#EFE7FA'], Holiday: ['#2E8B57', '#E3F3E8'], Policy: ['#4B57B8', '#E5E8FA'], Event: ['#A86200', '#FCEFD9'], Urgent: ['#C0392B', '#FCE7E4'] };
+const annCard = a => `<div class="card ann ${a.read === false ? 'unread' : ''}"><div class="cardhd"><div><span class="evc" style="color:${ANNC[a.category]?.[0]};background:${ANNC[a.category]?.[1]}">${a.pinned ? '📌 ' : ''}${esc(a.category)}</span><h2 style="margin-top:8px">${esc(a.title)}</h2></div><span class="small muted nowrap">${fdate(a.starts_on)}</span></div><p style="white-space:pre-line;margin:6px 0 0">${esc(a.body)}</p><p class="small muted" style="margin:10px 0 0">${esc(a.created_name || 'HR')}</p></div>`;
+async function vNews() {
+  const nav = 'news'; loading(nav);
+  if (adminUI()) {
+    const rows = await api('GET', '/api/announcements?all=1');
+    shell(`<div class="head"><div><h1>Announcements</h1><p class="muted">Notices shown on everyone's home page and in My tasks. With phone notifications on, they arrive on phones too. No emails.</p></div><div class="acts"><button class="btn" id="na">+ New announcement</button></div></div>
+     <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Announcement</th><th>Audience</th><th>Showing</th><th class="num">Read by</th><th></th></tr></thead><tbody>${rows.map(a => `<tr><td><span class="evc" style="color:${ANNC[a.category]?.[0]};background:${ANNC[a.category]?.[1]}">${a.pinned ? '📌 ' : ''}${esc(a.category)}</span> <b>${esc(a.title)}</b><div class="small muted">${esc(a.body.slice(0, 90))}${a.body.length > 90 ? '…' : ''}</div></td>
+      <td class="small">${a.partner_ids.length ? esc(ORG.filter(o => a.partner_ids.includes(o.id)).map(o => o.name).join(', ')) : 'Everyone'}${a.categories.length ? ' · ' + esc(a.categories.map(catName).join(', ')) : ''}</td><td class="small nowrap">${fdate(a.starts_on)} → ${a.ends_on ? fdate(a.ends_on) : 'no end'}</td><td class="num">${a.reads}</td><td class="right nowrap"><button class="btn sm ghost" data-ea="${a.id}">Edit</button><button class="btn sm ghost" data-da="${a.id}">×</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No announcements yet.</td></tr>'}</tbody></table></div></div>`, nav);
+    const form = a => modal(`<h2>${a ? 'Edit' : 'New'} announcement</h2><form id="anf" class="grid"><label class="f">Title<input name="title" required value="${esc(a?.title || '')}"></label><label class="f">Message<textarea name="body" rows="5" required>${esc(a?.body || '')}</textarea></label>
+      <div class="grid g2"><label class="f">Category<select name="category">${Object.keys(ANNC).map(c => `<option ${a?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="chk" style="align-self:end"><input type="checkbox" name="pinned" ${a?.pinned ? 'checked' : ''}>Pin to the top</label>
+      <label class="f">Show from<input type="date" name="starts_on" value="${esc(a?.starts_on || today())}"></label><label class="f">Until (optional)<input type="date" name="ends_on" value="${esc(a?.ends_on || '')}"></label></div>
+      <div class="sec">Audience (leave all unticked for everyone)</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">${ORG.map(o => `<label class="chk"><input type="checkbox" name="p" value="${o.id}" ${a?.partner_ids?.includes(o.id) ? 'checked' : ''}>${esc(o.name)}</label>`).join('')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${Object.keys(CATS).map(c => `<label class="chk"><input type="checkbox" name="c" value="${c}" ${a?.categories?.includes(c) ? 'checked' : ''}>${catName(c)}</label>`).join('')}</div>
+      ${a ? '' : '<label class="chk"><input type="checkbox" name="notify" checked>Send a phone notification to people who turned them on</label>'}<p class="err" id="ane"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">${a ? 'Save' : 'Post'}</button></div></form>`,
+      (m, close) => m.querySelector('#anf').onsubmit = async e => { e.preventDefault(); const f = e.target;
+        try { await api('POST', '/api/announcements', { id: a?.id, title: f.title.value, body: f.body.value, category: f.category.value, pinned: f.pinned.checked, starts_on: f.starts_on.value, ends_on: f.ends_on.value, partner_ids: [...f.querySelectorAll('[name=p]:checked')].map(x => +x.value), categories: [...f.querySelectorAll('[name=c]:checked')].map(x => x.value), notify: f.notify ? f.notify.checked : false }); close(); toast(a ? 'Saved' : 'Posted'); vNews(); } catch (er) { m.querySelector('#ane').textContent = er.message; } });
+    $('#na').onclick = () => form(null); $$('[data-ea]').forEach(b => b.onclick = () => form(rows.find(x => x.id === +b.dataset.ea)));
+    $$('[data-da]').forEach(b => b.onclick = () => ask('Delete this announcement?', async () => { await api('DELETE', '/api/announcements/' + b.dataset.da); vNews(); }, 'Delete'));
+    return;
+  }
+  const rows = await api('GET', '/api/announcements');
+  shell(`<div class="head"><div><h1>Announcements</h1><p class="muted">Notices from HR.</p></div></div><div class="grid" style="max-width:820px">${rows.map(annCard).join('') || '<div class="card"><p class="muted">No announcements right now.</p></div>'}</div>`, nav);
+  for (const a of rows.filter(x => !x.read)) api('POST', `/api/announcements/${a.id}/read`).catch(() => {});
+  setTimeout(() => loadMyTasks(), 800);
+}
+
+/* ======================= ID CARD & PHOTO ======================= */
+async function vIdCard(id) {
+  const sid = +id || sid0(), nav = PORTAL === 'admin' ? 'staff' : 'idcard'; loading(nav);
+  const c = await api('GET', '/api/idcard/' + sid);
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print card</button>${c.photo ? '' : `<button class="btn soft" id="ph">Add a photo first</button>`}</div>
+  <div class="idwrap"><div class="idcard"><div class="idtop"><div class="mark"><i></i>${esc(c.firm || S.firmName)}</div><span>STAFF ID</span></div>
+   <div class="idph">${c.photo ? `<img src="/api/files/${c.photo}" alt="">` : `<span>${esc((c.name || '?').split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}</div>
+   <div class="idname">${esc(c.name)}</div><div class="iddes">${esc(c.designation || catName(c.category))}</div>
+   <div class="idrow"><div><small>Staff code</small><b>${esc(c.code || '—')}</b></div><div class="idqr">${c.qr}</div></div>
+   <div class="idsec">${esc(c.section || '')}</div><div class="idfoot">${c.status === 'Left' ? 'NOT VALID — left the firm' : 'Scan the code to verify'}</div></div>
+  <div class="idcard back"><div class="idtop"><div class="mark"><i></i>${esc(c.firm || S.firmName)}</div></div><dl style="grid-template-columns:auto 1fr;margin-top:18px"><dt>Joined</dt><dd>${fdate(c.doj)}</dd><dt>CNIC</dt><dd>${esc(c.cnic || '—')}</dd><dt>Emergency</dt><dd>${esc(c.emergency || '—')}</dd></dl>
+   <p class="small" style="margin-top:auto">This card remains the property of ${esc(c.firm || S.firmName)} and must be returned on leaving. If found, please return it to the firm's office.</p></div></div>
+  <p class="muted small noprint" style="text-align:center">The QR code opens a verification page showing the name, code and whether the person is current staff. No other details are shown.</p>`, nav);
+  if ($('#ph')) $('#ph').onclick = () => photoCrop(sid, () => vIdCard(id));
+}
+function photoCrop(staffId, after) {
+  modal(`<h2>Profile photo</h2><p class="small muted">Choose a clear, front-facing photo. Drag to position it and use the slider to zoom.</p><input type="file" id="pf" accept="image/*"><div class="cropbox"><canvas id="pc" width="320" height="320"></canvas></div>
+   <label class="f">Zoom<input type="range" id="pz" min="1" max="3" step="0.01" value="1"></label><p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="ps" disabled>Save photo</button></div>`, (m, close) => {
+    const cv = m.querySelector('#pc'), ctx = cv.getContext('2d'); let img = null, z = 1, ox = 0, oy = 0, drag = null;
+    const draw = () => { ctx.clearRect(0, 0, 320, 320); if (!img) { ctx.fillStyle = '#EFE7FA'; ctx.fillRect(0, 0, 320, 320); return; } const s = Math.max(320 / img.width, 320 / img.height) * z; ctx.drawImage(img, 160 - img.width * s / 2 + ox, 160 - img.height * s / 2 + oy, img.width * s, img.height * s); };
+    draw();
+    m.querySelector('#pf').onchange = e => { const f = e.target.files[0]; if (!f) return; const u = URL.createObjectURL(f); const im = new Image(); im.onload = () => { img = im; z = 1; ox = oy = 0; m.querySelector('#pz').value = 1; draw(); m.querySelector('#ps').disabled = false; }; im.src = u; };
+    m.querySelector('#pz').oninput = e => { z = +e.target.value; draw(); };
+    cv.onpointerdown = e => { drag = [e.clientX - ox, e.clientY - oy]; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = e => { if (!drag) return; ox = e.clientX - drag[0]; oy = e.clientY - drag[1]; draw(); };
+    cv.onpointerup = () => drag = null;
+    m.querySelector('#ps').onclick = () => {
+      const out = document.createElement('canvas'); out.width = out.height = 512; const o = out.getContext('2d'); o.drawImage(cv, 0, 0, 320, 320, 0, 0, 512, 512);
+      out.toBlob(async b => { try { const fd = new FormData(); fd.append('file', b, 'photo.jpg'); fd.append('kind', 'photo'); await api('POST', `/api/staff/${staffId}/files`, fd, true); if (staffId === sid0()) ME = await api('GET', '/api/me'); close(); toast('Photo saved'); after && after(); } catch (er) { m.querySelector('#pe').textContent = er.message; } }, 'image/jpeg', 0.88);
+    };
+  });
+}
+
+/* ======================= DARK MODE & PHONE NOTIFICATIONS ======================= */
+const themeNow = () => { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } };
+function applyTheme() {
+  const t = themeNow(), dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#17141C' : '#F5F3EE');
+}
+applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+function cycleTheme() { const n = { auto: 'dark', dark: 'light', light: 'auto' }[themeNow()]; try { localStorage.setItem('theme', n); } catch {} applyTheme(); toast(n === 'auto' ? 'Theme: follows your device' : n === 'dark' ? 'Dark mode on' : 'Light mode on'); render(); }
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+async function pushState() { if (!pushOK()) return 'unsupported'; const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription(); return sub ? 'on' : 'off'; }
+async function togglePush() {
+  if (!pushOK()) return modal(`<h2>Phone notifications</h2><p>${/iphone|ipad/i.test(navigator.userAgent) ? 'On iPhone, notifications work once the app is installed: open this site in Safari, tap Share → Add to Home Screen, then open the app from your home screen and turn notifications on from there.' : 'This browser does not support notifications. Use Chrome or Edge, or the installed app.'}</p><div class="actions"><span></span><button class="btn" data-close>OK</button></div>`);
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (sub) { await api('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); toast('Notifications turned off on this device'); return render(); }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return toast('Notifications were blocked. Allow them in your browser or phone settings for this app.');
+  const { key } = await api('GET', '/api/push/key');
+  const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  await api('POST', '/api/push/subscribe', s.toJSON()); await api('POST', '/api/push/baseline'); await api('POST', '/api/push/test');
+  toast('Notifications on — a test message is on its way'); render();
+}
+// extra items in the account menu and on the phone Menu sheet
+let PUSHST = 'off';
+async function decorateMenus() {
+  PUSHST = await pushState().catch(() => 'unsupported');
+  const t = themeNow(), lbl = t === 'auto' ? 'Theme: device' : t === 'dark' ? 'Theme: dark' : 'Theme: light';
+  const extra = `<button type="button" data-x2="theme">${icon('cog')}${lbl}</button><button type="button" data-x2="push">${icon('bell')}Phone notifications: ${PUSHST === 'on' ? 'on' : PUSHST === 'unsupported' ? 'how to' : 'off'}</button>${PORTAL === 'emp' && sid0() ? `<a href="#idcard">${icon('badge')}My ID card</a>` : ''}`;
+  const menu = document.querySelector('details.acct .menu'); if (menu && !menu.querySelector('[data-x2]')) menu.querySelector('hr')?.insertAdjacentHTML('afterend', extra);
+  $$('[data-x2]').forEach(b => b.onclick = guard(async e => { e.preventDefault(); b.closest('details')?.removeAttribute('open'); b.dataset.x2 === 'theme' ? cycleTheme() : await togglePush(); }));
+  const av = document.querySelector('details.acct summary .av'); if (av && ME?.photo && !av.querySelector('img')) av.innerHTML = `<img src="/api/files/${ME.photo}" alt="">`;
+}
+new MutationObserver(() => { if (document.querySelector('details.acct .menu') && !document.querySelector('[data-x2]')) decorateMenus(); }).observe(document.getElementById('root'), { childList: true });
+
+/* ======================= REPORTS & HR PACK ======================= */
+let repF = { kind: '', month: '', year: '', partner: '' };
+async function vReports() {
+  loading('reports');
+  const list = await api('GET', '/api/reports/list');
+  if (!repF.kind) repF.kind = list[0]?.key;
+  const r = list.length ? await api('GET', `/api/reports/${repF.kind}?${new URLSearchParams({ month: repF.month || monthNow(), year: repF.year || today().slice(0, 4), partner: repF.partner })}`) : null;
+  const qs = new URLSearchParams({ month: repF.month || monthNow(), year: repF.year || today().slice(0, 4), partner: repF.partner }).toString();
+  const fmt = (v, t) => t === 'm' ? (+v || 0).toLocaleString('en-PK', { maximumFractionDigits: 0 }) : v ?? '';
+  shell(`<div class="head noprint"><div><h1>Reports & exports</h1><p class="muted">Preview, then download to Excel or print / save as PDF.</p></div><div class="acts"><a class="btn ghost" href="#hrpack">Monthly HR pack</a></div></div>
+  <div class="grid g3 noprint" style="margin-bottom:14px">${list.map(x => `<button class="card qt rep ${x.key === repF.kind ? 'on' : ''}" data-rk="${x.key}" style="text-align:left;cursor:pointer;font:inherit"><span class="ic" style="background:var(--p3);color:var(--p)">${icon(x.key === 'payroll' ? 'wallet' : x.key === 'attendance' ? 'clock' : x.key === 'leave' ? 'cal' : x.key === 'trainees' ? 'book' : x.key === 'timesheets' ? 'brief' : 'users')}</span><div><b style="font-size:16px">${esc(x.title)}</b><span>${esc(x.desc)}</span></div></button>`).join('')}</div>
+  ${r ? `<div class="card"><div class="cardhd noprint" style="align-items:center;flex-wrap:wrap"><div style="display:flex;gap:8px;flex-wrap:wrap">${['attendance', 'payroll', 'timesheets'].includes(repF.kind) ? `<input type="month" id="rm" value="${repF.month || monthNow()}" style="width:auto;border-radius:999px">` : ''}${repF.kind === 'leave' ? `<select id="ry" style="width:auto;border-radius:999px">${[0, 1, 2].map(i => `<option ${+(repF.year || today().slice(0, 4)) === +today().slice(0, 4) - i ? 'selected' : ''}>${+today().slice(0, 4) - i}</option>`).join('')}</select>` : ''}${groupPicker('rp', repF.partner)}</div>
+   <div style="display:flex;gap:8px"><a class="btn ghost" href="/api/reports/${repF.kind}.xlsx?${qs}">${icon('dl')}Excel</a><button class="btn" onclick="window.print()">Print / PDF</button></div></div>
+   <h2 style="margin:6px 0 2px">${esc(r.title)}</h2><p class="small muted">${r.rows.length} rows · ${new Date().toLocaleString('en-GB')}</p>
+   <div class="scroll"><table class="rept"><thead><tr>${r.columns.map(c => `<th class="${['m', 'n'].includes(c[2]) ? 'num' : ''}">${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x => `<tr>${r.columns.map(c => `<td class="${['m', 'n'].includes(c[2]) ? 'num' : ''}">${esc(fmt(x[c[0]], c[2]))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${r.columns.length}" class="muted">No data.</td></tr>`}
+   ${r.totals && r.rows.length ? `<tr><td><b>Total</b></td>${r.columns.slice(1).map(c => `<td class="num"><b>${['m', 'n'].includes(c[2]) ? fmt(r.rows.reduce((a, x) => a + (+x[c[0]] || 0), 0), 'm') : ''}</b></td>`).join('')}</tr>` : ''}</tbody></table></div></div>` : '<div class="card"><p class="muted">No reports available for your login.</p></div>'}`, 'reports');
+  $$('[data-rk]').forEach(b => b.onclick = () => { repF.kind = b.dataset.rk; vReports(); });
+  if ($('#rm')) $('#rm').onchange = e => { repF.month = e.target.value; vReports(); };
+  if ($('#ry')) $('#ry').onchange = e => { repF.year = e.target.value; vReports(); };
+  if ($('#rp')) $('#rp').onchange = e => { repF.partner = e.target.value; vReports(); };
+}
+let packF = { month: '', partner: '' };
+async function vHrPack() {
+  loading('hrpack');
+  if (!packF.month) { const d = new Date(); d.setDate(0); packF.month = d.toISOString().slice(0, 7); }
+  if (!packF.partner && !isHR() && PARTNER.length === 1) packF.partner = String(PARTNER[0].id);
+  if (!packF.partner && isHR() && ORG[0]) packF.partner = String(ORG[0].id);
+  const p = await api('GET', `/api/hrpack?month=${packF.month}&partner=${packF.partner}`), T = p.rows.find(r => r.sub === 'Total') || {};
+  const k = (t, v, s, c) => `<div class="card ktile"><h3>${t}</h3><div class="num" style="${c ? 'color:' + c : ''}">${v}</div><div class="sub">${s || ''}</div></div>`;
+  shell(`<div class="head"><div><p class="muted small" style="margin:0">Monthly HR pack</p><h1>${esc(p.group)}</h1><p class="muted">${new Date(p.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} · by sub-section</p></div>
+   <div class="acts noprint"><input type="month" id="pm" value="${packF.month}" style="width:auto;border-radius:999px">${groupPicker('pp', packF.partner, false)}<a class="btn ghost" href="/api/hrpack.xlsx?month=${packF.month}&partner=${packF.partner}">${icon('dl')}Excel</a><button class="btn" onclick="window.print()">Print / PDF</button></div></div>
+  <div class="grid g4">${k('Headcount', T.closing ?? 0, `Opening ${T.opening ?? 0} · ${T.trainees ?? 0} trainees`)}${k('Joiners / leavers', `${T.joiners ?? 0} / ${T.leavers ?? 0}`, `Attrition ${T.attrition ?? 0}% (${T.attrition_annual ?? 0}% a year)`)}${k('Absenteeism', (T.absenteeism ?? 0) + '%', `${T.late ?? 0} late arrivals · ${T.leave_days ?? 0} leave days`, T.absenteeism > 5 ? 'var(--bad)' : '')}${k('Chargeability', T.chargeability == null ? '—' : T.chargeability + '%', `${T.overtime ?? 0} overtime hours (over ${p.day_hours} h/day)`)}</div>
+  <div class="card" style="margin-top:14px"><h2>By sub-section</h2><div class="scroll"><table class="rept"><thead><tr><th>Sub-section</th><th class="num">Opening</th><th class="num">Joiners</th><th class="num">Leavers</th><th class="num">Closing</th><th class="num">Trainees</th><th class="num">Attrition %</th><th class="num">Absenteeism %</th><th class="num">Late</th><th class="num">Overtime h</th><th class="num">Leave days</th><th class="num">Chargeability %</th></tr></thead><tbody>
+   ${p.rows.map(r => `<tr style="${r.sub === 'Total' ? 'font-weight:700' : ''}"><td>${esc(r.sub)}</td><td class="num">${r.opening}</td><td class="num">${r.joiners}</td><td class="num">${r.leavers}</td><td class="num">${r.closing}</td><td class="num">${r.trainees}</td><td class="num">${r.attrition}</td><td class="num">${r.absenteeism}</td><td class="num">${r.late}</td><td class="num">${r.overtime}</td><td class="num">${r.leave_days}</td><td class="num">${r.chargeability ?? '—'}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Joiners</h2>${p.joiners.map(j => `<div class="row"><span><b>${esc(j.name)}</b> · ${esc(j.designation || '')} · ${esc(j.sub)}</span><span class="small muted">${fdate(j.doj)}</span></div>`).join('') || '<p class="muted">None this month.</p>'}</div>
+   <div class="card"><h2>Leavers</h2>${p.leavers.map(j => `<div class="row"><span><b>${esc(j.name)}</b> · ${esc(j.sub)} · ${esc(j.reason || '')}</span><span class="small muted">${fdate(j.date)}</span></div>`).join('') || '<p class="muted">None this month.</p>'}</div>
+   <div class="card"><h2>Confirmations & probation</h2>${p.confirmations.map(c => `<div class="row"><span>${esc(c.name)}</span><span class="pill ok">${esc(c.status === 'registration' ? 'Probation cleared' : 'Confirmed')}</span></div>`).join('') || '<p class="muted">None this month.</p>'}</div>
+   <div class="card"><h2>Training contracts ending (90 days)</h2>${p.contracts_ending.map(c => `<div class="row"><span>${esc(c.name)}</span><span class="small muted">${fdate(c.end)}</span></div>`).join('') || '<p class="muted">None.</p>'}</div></div>
+  <p class="small muted" style="margin-top:12px">Attrition = leavers ÷ average headcount. Absenteeism = working days not marked and not on approved leave ÷ expected working days. Chargeability from timesheets.</p>`, 'hrpack');
+  $('#pm').onchange = e => { packF.month = e.target.value; vHrPack(); };
+  if ($('#pp')) $('#pp').onchange = e => { packF.partner = e.target.value; vHrPack(); };
+}
+
+/* ======================= CERTIFICATES ======================= */
+async function vCerts(id) {
+  const sid = +id || sid0(), nav = PORTAL === 'admin' ? 'staff' : 'certs'; loading(nav);
+  const years = await api('GET', '/api/certificates/years');
+  shell(`${PORTAL === 'admin' ? back('#staff-' + sid, 'Profile') : ''}<div class="head"><div><h1>Certificates</h1><p class="muted">Salary and tax deduction certificates for each tax year, from approved payroll. Print or save as PDF.</p></div></div>
+  <div class="grid g2">${years.map(y => `<div class="card"><h2>${esc(y.name.replace(/ salary slabs/i, ''))}</h2><p class="muted small">${fdate(y.start_date)} – ${fdate(y.end_date)}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#salcert-${sid}_${y.id}">Salary certificate</a><a class="btn ghost" href="#taxcert-${sid}_${y.id}">Tax deduction certificate</a></div></div>`).join('') || '<div class="card"><p class="muted">No tax years set up yet.</p></div>'}</div>`, nav);
+}
+async function vSalCert(arg) {
+  const [sid, yid] = String(arg).split('_'), nav = PORTAL === 'admin' ? 'staff' : 'certs'; loading(nav);
+  const c = await api('GET', `/api/certificates/salary/${sid}/${yid}`), t = k => c.lines.reduce((a, l) => a + l[k], 0);
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>
+  <div class="slip letter"><header><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(c.firm)}</div><div class="small right">Date: ${longDate(c.issued)}${c.firm_ntn ? '<br>NTN: ' + esc(c.firm_ntn) : ''}</div></header>
+  <h2 style="text-align:center;margin:6px 0 18px">SALARY CERTIFICATE</h2><p>This is to certify that <b>${esc(c.name)}</b>${c.father ? ', son / daughter of ' + esc(c.father) : ''}${c.cnic ? ', CNIC ' + esc(c.cnic) : ''}, staff code ${esc(c.code || '')}, ${c.exit_date ? 'was' : 'is'} employed with us as <b>${esc(c.designation || '')}</b> since ${longDate(c.doj)}${c.exit_date ? ' until ' + longDate(c.exit_date) : ''}.</p>
+  <p>The salary paid for ${esc(c.year.name.replace(/ salary slabs/i, ''))} (${fdate(c.year.start_date)} – ${fdate(c.year.end_date)}) was:</p>
+  <table><thead><tr><th>Month</th><th class="num">Gross</th><th class="num">Bonus</th><th class="num">Income tax</th><th class="num">PF</th><th class="num">EOBI</th><th class="num">Net paid</th></tr></thead><tbody>${c.lines.map(l => `<tr><td>${esc(l.month)}</td><td class="num">${rs(l.gross)}</td><td class="num">${l.bonus ? rs(l.bonus) : '—'}</td><td class="num">${rs(l.tax)}</td><td class="num">${rs(l.pf)}</td><td class="num">${rs(l.eobi)}</td><td class="num">${rs(l.net)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No approved payroll in this tax year.</td></tr>'}
+  <tr><td><b>Total</b></td>${['gross', 'bonus', 'tax', 'pf', 'eobi', 'net'].map(k => `<td class="num"><b>${rs(t(k))}</b></td>`).join('')}</tr></tbody></table>
+  ${c.items.length ? `<p class="small" style="margin-top:12px"><b>Gross pay made up of:</b> ${c.items.map(i => `${esc(i.name)} ${rs(i.amount)}`).join(' · ')}</p>` : ''}
+  <p>This certificate is issued at the request of the employee without any liability on the part of the firm.</p><div class="sigbox"><p class="small muted" style="margin:0">For ${esc(c.firm)}</p><p style="margin:26px 0 0"><b>Human Resources</b></p></div></div>`, nav);
+}
+async function vTaxCert(arg) {
+  const [sid, yid] = String(arg).split('_'), nav = PORTAL === 'admin' ? 'staff' : 'certs'; loading(nav);
+  const [t, c] = await Promise.all([api('GET', `/api/payroll/tax-statement/${sid}/${yid}`), api('GET', `/api/certificates/salary/${sid}/${yid}`)]);
+  const lines = t.lines.filter(l => l.status !== 'draft'), sum = k => lines.reduce((a, l) => a + (+l[k] || 0), 0);
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>
+  <div class="slip letter"><header><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(c.firm)}</div><div class="small right">Date: ${longDate(c.issued)}${c.firm_ntn ? '<br>NTN: ' + esc(c.firm_ntn) : ''}</div></header>
+  <h2 style="text-align:center;margin:6px 0 4px">CERTIFICATE OF DEDUCTION OF INCOME TAX ON SALARY</h2><p class="small muted" style="text-align:center;margin:0 0 16px">Under section 149 of the Income Tax Ordinance, 2001 · ${esc(t.year.name.replace(/ salary slabs/i, ''))}</p>
+  <dl style="grid-template-columns:auto 1fr"><dt>Employee</dt><dd><b>${esc(t.name)}</b> (${esc(t.code || '')})</dd><dt>CNIC</dt><dd>${esc(t.cnic || '—')}</dd><dt>NTN</dt><dd>${esc(t.ntn || '—')}</dd><dt>Period</dt><dd>${fdate(t.year.start_date)} – ${fdate(t.year.end_date)}</dd></dl>
+  <table style="margin-top:14px"><thead><tr><th>Month</th><th class="num">Gross salary</th><th class="num">Taxable income</th><th class="num">Tax deducted</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.month)}</td><td class="num">${rs(l.gross + (l.bonus || 0))}</td><td class="num">${rs(l.taxable_income)}</td><td class="num">${rs(l.income_tax)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No approved payroll in this tax year.</td></tr>'}
+  <tr><td><b>Total</b></td><td class="num"><b>${rs(sum('gross') + sum('bonus'))}</b></td><td class="num"><b>${rs(sum('taxable_income'))}</b></td><td class="num"><b>${rs(sum('income_tax'))}</b></td></tr></tbody></table>
+  <p style="margin-top:14px">Certified that the sum of <b>${rs(sum('income_tax'))}</b> has been deducted as income tax from the salary paid to the above employee during the period stated and deposited in the Government treasury.</p>
+  <div class="sigbox"><p class="small muted" style="margin:0">For ${esc(c.firm)} (withholding agent)</p><p style="margin:26px 0 0"><b>Authorised signatory</b></p></div></div>`, nav);
+}
+
+/* ======================= PROVIDENT FUND ======================= */
+async function vPF(id) {
+  if (id) return vPFLedger(id);
+  loading('pf');
+  const rows = await api('GET', '/api/pf');
+  const tot = k => rows.reduce((a, r) => a + r[k], 0);
+  shell(`<div class="head"><div><h1>Provident fund</h1><p class="muted">Members' balances from payroll contributions, opening balances, profit, withdrawals and loans against PF.</p></div></div>
+  <div class="grid g4"><div class="card ktile"><h3>Members</h3><div class="num">${rows.length}</div></div><div class="card ktile"><h3>Fund balance</h3><div class="num" style="font-size:30px">${rs(tot('balance'))}</div></div><div class="card ktile"><h3>Loans outstanding</h3><div class="num" style="font-size:30px">${rs(tot('outstanding'))}</div></div><div class="card ktile"><h3>Contributions</h3><div class="num" style="font-size:30px">${rs(tot('own') + tot('firm'))}</div><div class="sub">Employee ${rs(tot('own'))} · firm ${rs(tot('firm'))}</div></div></div>
+  <div class="card" style="margin-top:14px"><div class="scroll"><table class="stack"><thead><tr><th>Member</th><th class="num">Employee</th><th class="num">Firm</th><th class="num">Loan outstanding</th><th class="num">Balance</th><th class="num">Can borrow</th></tr></thead><tbody>${rows.map(r => `<tr class="click" data-go="#pf-${r.id}"><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.code || '')}${r.status === 'Left' ? ' · left' : ''}${r.in_pf ? '' : ' · not contributing'}</div></td><td class="num">${rs(r.own)}</td><td class="num">${rs(r.firm)}</td><td class="num">${r.outstanding ? rs(r.outstanding) : '—'}</td><td class="num"><b>${rs(r.balance)}</b></td><td class="num">${rs(r.available)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No members yet. Members join when "in PF" is ticked in Payroll › Salaries, or after signing the PF consent.</td></tr>'}</tbody></table></div></div>`, 'pf');
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+}
+async function vPFLedger(id) {
+  const sid = +id || sid0(), nav = PORTAL === 'admin' ? 'pf' : 'mypf'; loading(nav);
+  const l = await api('GET', '/api/pf/' + sid);
+  shell(`${PORTAL === 'admin' ? back('#pf', 'All members') : ''}<div class="head"><div><h1>${PORTAL === 'admin' ? 'PF — ' + esc(l.name) : 'My provident fund'}</h1><p class="muted">${esc(l.code || '')}${l.in_pf ? ' · contributing through payroll' : ' · not currently contributing'}</p></div>
+   ${adminUI() ? `<div class="acts"><button class="btn ghost" id="pfe">+ Ledger entry</button>${canApprove() ? '<button class="btn" id="pfl">Grant loan against PF</button>' : ''}</div>` : ''}</div>
+  <div class="grid g4"><div class="card ktile"><h3>Balance</h3><div class="num" style="font-size:30px">${rs(l.balance)}</div></div><div class="card ktile"><h3>${PORTAL === 'admin' ? 'Employee' : 'Your'} contributions</h3><div class="num" style="font-size:30px">${rs(l.own)}</div></div><div class="card ktile"><h3>Firm contributions</h3><div class="num" style="font-size:30px">${rs(l.firm)}</div></div>
+   <div class="card ktile"><h3>Loan</h3><div class="num" style="font-size:30px">${l.outstanding ? rs(l.outstanding) : '—'}</div><div class="sub">${l.outstanding ? 'outstanding, recovered through payroll' : `Up to ${rs(l.available)} available (${l.loan_pct}% of the fund)`}</div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Ledger</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Details</th><th class="num">Amount</th><th class="num">Balance</th>${adminUI() ? '<th></th>' : ''}</tr></thead><tbody>${l.entries.slice().reverse().map(e => `<tr><td class="nowrap">${fdate(e.date)}</td><td>${esc(e.text)}</td><td class="num" style="color:${e.amount < 0 ? 'var(--bad)' : 'var(--ok)'}">${e.amount < 0 ? '−' : '+'}${rs(Math.abs(e.amount))}</td><td class="num"><b>${rs(e.balance)}</b></td>${adminUI() ? `<td>${e.id && canApprove() ? `<button class="btn sm ghost" data-dpf="${e.id}">×</button>` : ''}</td>` : ''}</tr>`).join('') || '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div></div>`, nav);
+  if ($('#pfe')) $('#pfe').onclick = () => modal(`<h2>Ledger entry</h2><form id="pef" class="grid"><div class="grid g2"><label class="f">Kind<select name="kind"><option value="opening">Opening balance</option><option value="profit">Profit credited</option><option value="withdrawal">Withdrawal</option><option value="adjustment">Adjustment (+/−)</option></select></label><label class="f">Date<input type="date" name="date" required value="${today()}"></label></div>
+   <label class="f">Amount<input type="number" step="0.01" name="amount" required></label><label class="f">Notes<input name="notes"></label><p class="err" id="pee"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Add</button></div></form>`,
+    (m, close) => m.querySelector('#pef').onsubmit = async e => { e.preventDefault(); try { await api('POST', `/api/pf/${sid}/entry`, Object.fromEntries(new FormData(e.target))); close(); vPFLedger(id); } catch (er) { m.querySelector('#pee').textContent = er.message; } });
+  if ($('#pfl')) $('#pfl').onclick = () => modal(`<h2>Loan against PF</h2><p class="small muted">Up to ${rs(l.available)} can be lent now (${l.loan_pct}% of the fund less loans outstanding). It is recovered automatically in payroll.</p><form id="plf" class="grid"><div class="grid g2"><label class="f">Amount<input type="number" name="amount" required max="${l.available}"></label><label class="f">Monthly instalment<input type="number" name="instalment" required></label>
+   <label class="f">First recovery month<input type="month" name="first_month" required value="${new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15).toISOString().slice(0, 7)}"></label><label class="f">Reference<input name="reference"></label></div><p class="err" id="ple"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Grant loan</button></div></form>`,
+    (m, close) => m.querySelector('#plf').onsubmit = async e => { e.preventDefault(); try { await api('POST', `/api/pf/${sid}/loan`, Object.fromEntries(new FormData(e.target))); close(); toast('Loan recorded — recovery starts in payroll'); vPFLedger(id); } catch (er) { m.querySelector('#ple').textContent = er.message; } });
+  $$('[data-dpf]').forEach(b => b.onclick = () => ask('Delete this ledger entry?', async () => { await api('DELETE', '/api/pf/entry/' + b.dataset.dpf); vPFLedger(id); }, 'Delete'));
+}
+
+/* ======================= ROUTES ======================= */
+const X_ROUTES = {
+  exits: id => vExits(id ? +id : null), exit: () => vMyExit(), exitclear: id => vExitClear(+id), exitletter: id => vExitLetter(id),
+  timesheet: id => vTimesheet(id ? id.replace(/_/g, '-') : null), timesheets: () => vTimesheets(), tsapprove: () => vTimesheets('approve'), tsreport: () => vTimesheets('report'),
+  trainees: id => vTrainees(id ? +id : null), articles: () => vTrainee(sid0()), cpd: id => vCpdAdmin(id ? +id : null), mycpd: () => vCpd(null),
+  calendar: () => vCalendar(), news: () => vNews(), idcard: id => vIdCard(id), reports: () => vReports(), hrpack: () => vHrPack(),
+  certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
+};
+const X_ADMIN = ['exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
+const X_EMP = ['exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
+
 }

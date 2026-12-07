@@ -63,6 +63,25 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n FROM attendance_requests ar JOIN staff s ON s.id=ar.staff_id
       LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE ar.status='Pending' GROUP BY 1,2`))
       add('Attendance', { title: `${r.n} attendance correction${r.n > 1 ? 's' : ''} to approve`, detail: 'Staff who could not mark attendance', link: '#attendance', overdue: false, owner: ownerOf(r) });
+    // exits: acceptance, clearance items by owner, settlement
+    for (const e of (await q(`SELECT e.id, e.status, e.type, to_char(e.lwd,'YYYY-MM-DD') lwd, e.clearance, e.settlement, s.category, s.data->'personal'->>'name' name, mu.id mid, mu.name mname, (now()::date - e.updated_at::date)::int age
+      FROM exits e JOIN staff s ON s.id=e.staff_id LEFT JOIN users mu ON mu.id = NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE e.status IN ('requested','clearance','settlement')`)).rows) {
+      if (e.status === 'requested') { add('Exits', { title: `Accept ${e.type.toLowerCase()} — ${e.name}`, detail: 'Set the last working day and notice', link: '#exits-' + e.id, needs_manager: true, overdue: e.age > 2, age: e.age, owner: HRM }); continue; }
+      if (e.status === 'clearance') {
+        const left = Object.entries({ handover: 'head', client_files: 'head', it: 'hr', laptop: 'hr', id_card: 'hr', loans: 'hr', exit_interview: 'hr', ...(e.category !== 'employee' ? { study_pack: 'hr', icap: 'hr' } : {}) }).filter(([k]) => !e.clearance?.[k]?.done);
+        const head = left.filter(([, w]) => w === 'head').length, hrn = left.filter(([, w]) => w === 'hr').length, late = e.lwd && e.lwd < t;
+        if (hrn) add('Exits', { title: `Clearance: ${hrn} HR item${hrn > 1 ? 's' : ''} — ${e.name}`, detail: `Last working day ${e.lwd}`, link: '#exits-' + e.id, overdue: late, owner: HR });
+        if (head) add('Exits', { title: `Clearance: handover by reporting head — ${e.name}`, detail: `${head} item${head > 1 ? 's' : ''} · last day ${e.lwd}`, link: '#exits-' + e.id, overdue: late, reminder: true, owner: e.mid ? { id: e.mid, name: e.mname, kind: 'person', role: 'Reporting head' } : HR });
+      } else add('Exits', { title: `${e.settlement ? 'Approve' : 'Prepare'} final settlement — ${e.name}`, detail: `Last working day ${e.lwd}`, link: '#exits-' + e.id, needs_manager: !!e.settlement, overdue: e.age > 5, owner: e.settlement ? HRM : HR });
+    }
+    // timesheets waiting for the reporting head
+    for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n, max(now()::date - w.submitted_at::date)::int oldest FROM timesheet_weeks w JOIN staff s ON s.id=w.staff_id
+      LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE w.status='submitted' GROUP BY 1,2`))
+      add('Timesheets', { title: `${r.n} timesheet${r.n > 1 ? 's' : ''} to approve`, detail: r.oldest ? `Oldest ${r.oldest} day(s)` : 'Sent today', link: '#timesheets', overdue: r.oldest > 5, reminder: !!r.mid, owner: ownerOf(r) });
+    // trainee training contracts ending / ended
+    for (const r of (await q(`SELECT a.staff_id, to_char(a.end_date,'YYYY-MM-DD') e, (a.end_date - current_date)::int d, s.data->'personal'->>'name' name FROM articles a JOIN staff s ON s.id=a.staff_id
+      WHERE s.status <> 'Left' AND a.end_date <= current_date + 90 ORDER BY a.end_date`)).rows)
+      add('Trainees', { title: `Training contract ${r.d < 0 ? 'ended' : 'ending'} — ${r.name}`, detail: r.d < 0 ? `Ended ${-r.d} day(s) ago (${r.e}). Plan completion, extension or exit.` : `Ends ${r.e} (${r.d} days)`, link: '#trainees-' + r.staff_id, overdue: r.d < 0, owner: HR });
     const S = await settings(), wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay());
     const hol = (await q('SELECT 1 FROM holidays WHERE date=$1', [t])).rows[0];
     if (!wk && !hol && nowTimePK() >= '10:30') {
@@ -133,6 +152,31 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (pc) add(W, { title: 'Your probation review', detail: pc.status === 'review' ? `With ${pc.r || 'your reporting head'}` : pc.status === 'hr' ? 'With the HR Manager' : pc.status === 'sign' ? `Letter with ${pc.sname || 'the partner'} to sign` : 'Registration in progress with HR', link: '#home', with: pc.status === 'review' ? pc.r : pc.status === 'sign' ? pc.sname : 'HR' });
       if (me?.status === 'Submitted') add(W, { title: 'Your onboarding form', detail: 'With the HR Manager for approval', link: '#my', with: 'HR Manager' });
     }
+    // exits: clearance items for the reporting head; your own exit
+    for (const e of (await q(`SELECT e.id, to_char(e.lwd,'YYYY-MM-DD') lwd, e.clearance, s.data->'personal'->>'name' name FROM exits e JOIN staff s ON s.id=e.staff_id
+      WHERE e.status='clearance' AND NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int=$1`, [u.id])).rows) {
+      const n = ['handover', 'client_files'].filter(k => !e.clearance?.[k]?.done).length;
+      if (n) add(T, { group: 'Team approvals', title: `Exit clearance: confirm handover — ${e.name}`, detail: `${n} item${n > 1 ? 's' : ''} · last day ${e.lwd}`, link: '#exitclear-' + e.id, overdue: e.lwd < t });
+    }
+    // timesheets to approve (reporting head or partner)
+    const tsn = (await q(`SELECT count(*)::int n FROM timesheet_weeks w JOIN staff s ON s.id=w.staff_id WHERE w.status='submitted' AND (NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int=$1
+      OR NULLIF(NULLIF(s.data->>'partner_id',''),'null')::int IN (SELECT id FROM partners WHERE signatory_user_id=$1))`, [u.id])).rows[0].n;
+    if (tsn) add(T, { group: 'Team approvals', title: `${tsn} timesheet${tsn > 1 ? 's' : ''} to approve`, detail: 'Weekly hours from your team', link: '#tsapprove', overdue: false });
+    if (u.staff_id) {
+      const st = (await q("SELECT status, category, data FROM staff WHERE id=$1", [u.staff_id])).rows[0];
+      if (st && ['Completed', 'In progress'].includes(st.status)) {
+        const lastMon = (await q("SELECT to_char(date_trunc('week', $1::date - 7),'YYYY-MM-DD') d", [t])).rows[0].d;
+        const w = (await q('SELECT status, comment FROM timesheet_weeks WHERE staff_id=$1 AND week_start=$2', [u.staff_id, lastMon])).rows[0];
+        if (!w || ['draft', 'returned'].includes(w.status)) add(T, { group: 'For you', title: w?.status === 'returned' ? 'Your timesheet was returned for changes' : 'Submit last week\'s timesheet', detail: w?.comment || `Week starting ${lastMon}`, link: '#timesheet-' + lastMon, overdue: true });
+      }
+      const ex = (await q("SELECT e.id, e.status, ru.name FROM exits e LEFT JOIN users ru ON false WHERE e.staff_id=$1 AND e.status IN ('requested','clearance','settlement')", [u.staff_id])).rows[0];
+      if (ex) add(W, { title: 'Your exit', detail: ex.status === 'requested' ? 'With the HR Manager to accept' : ex.status === 'clearance' ? 'Clearance in progress' : 'Final settlement with HR', link: '#exit', with: ex.status === 'clearance' ? 'HR / reporting head' : 'HR' });
+    }
+    const an = (await q(`SELECT count(*)::int n FROM announcements a WHERE a.starts_on <= $1::date AND (a.ends_on IS NULL OR a.ends_on >= $1::date)
+      AND NOT EXISTS (SELECT 1 FROM ann_reads r WHERE r.ann_id=a.id AND r.user_id=$2) AND a.created_at > now() - interval '30 days'
+      AND (cardinality(a.partner_ids)=0 OR (SELECT NULLIF(NULLIF(data->>'partner_id',''),'null')::int FROM staff WHERE id=$3) = ANY(a.partner_ids) OR a.partner_ids && (SELECT coalesce(array_agg(id),'{}') FROM partners WHERE signatory_user_id=$2))
+      AND (cardinality(a.categories)=0 OR (SELECT category FROM staff WHERE id=$3) = ANY(a.categories))`, [t, u.id, u.staff_id || 0])).rows[0].n;
+    if (an) add(T, { group: 'For you', title: `${an} new announcement${an > 1 ? 's' : ''}`, detail: 'Notices from HR', link: '#news' });
     return { tasks: T.sort((a, b) => b.overdue - a.overdue), waiting: W };
   }
   app.get('/api/tasks/mine', auth(), wrap(async (req, res) => res.json(await tasksFor(req.user))));
@@ -158,5 +202,5 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
   }));
   app.post('/api/tasks/seen', auth('hr'), wrap(async (req, res) => { await q('UPDATE users SET notif_seen_at=now() WHERE id=$1', [req.user.id]); res.json({ ok: 1 }); }));
 
-  return { async init() { await q('ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_seen_at TIMESTAMPTZ'); } };
+  return { compute, tasksFor, async init() { await q('ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_seen_at TIMESTAMPTZ'); } };
 };

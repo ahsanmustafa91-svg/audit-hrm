@@ -58,6 +58,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     await q('DELETE FROM clients WHERE demo');
     await q('DELETE FROM partners WHERE demo');
     await q('DELETE FROM study_docs WHERE demo');
+    await q('DELETE FROM announcements WHERE demo').catch(() => {});
     await log(req.user, 'demo', null, 'demo data removed');
     res.json({ ok: 1 });
   }));
@@ -293,6 +294,63 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       await q("UPDATE pay_runs SET status='paid', submitted_at=now(), approved_by=$2, approved_at=now(), paid_at=$3, paid_reference='Demo bank transfer' WHERE id=$1", [run.id, req.user.id, prevLast]);
       await q("UPDATE reimbursements SET status='Paid' WHERE run_id=$1", [run.id]);
     }
+    /* ---------- engagements, timesheets, articleship, CPD, announcements, PF, an exit in progress ---------- */
+    const addD = (d, n) => ymd(new Date(new Date(d + 'T00:00:00Z').getTime() + n * 864e5));
+    const mon = addD(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+    const engs = [];
+    for (const [i, st] of sites.entries()) {
+      const c = CLIENTS[i], kind = /internal/i.test(c[8]) ? 'Internal audit' : /tax/i.test(c[8]) ? 'Tax' : /advis|review/i.test(c[8]) ? 'Advisory' : 'Statutory audit';
+      const e = (await q("INSERT INTO engagements(client_id, name, code, kind, partner_id, budget_hours, period_from, period_to, demo) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true) RETURNING id",
+        [st.cid, c[8] || 'Audit FY2026', 'ENG-' + (101 + i), kind, partners[c[2]].id, 300 + Math.floor(R() * 6) * 100, st.from, nextLast])).rows[0].id;
+      engs.push({ id: e, team: st.team });
+    }
+    for (const p of people) {
+      const eng = engs.find(e => e.team.includes(p.sid));
+      for (const [w, status] of [[-21, 'approved'], [-14, 'approved'], [-7, 'submitted']]) {
+        const ws = addD(mon, w); let any = false;
+        for (let d = 0; d < 5; d++) {
+          const day = addD(ws, d); if (day < p.doj) continue; any = true;
+          if (eng) { await q('INSERT INTO timesheet_entries(staff_id, week_start, date, engagement_id, hours) VALUES($1,$2,$3,$4,$5)', [p.sid, ws, day, eng.id, 7 + Math.floor(R() * 3) * 0.5]); if (R() < 0.3) await q("INSERT INTO timesheet_entries(staff_id, week_start, date, activity, hours) VALUES($1,$2,$3,'Firm admin',1)", [p.sid, ws, day]); }
+          else await q('INSERT INTO timesheet_entries(staff_id, week_start, date, activity, hours) VALUES($1,$2,$3,$4,$5)', [p.sid, ws, day, pick(['Firm admin', 'Training / CPD', 'Internal meeting', 'Business development']), 7.5]);
+        }
+        if (any) await q('INSERT INTO timesheet_weeks(staff_id, week_start, status, submitted_at, approved_at) VALUES($1,$2,$3,now(),$4) ON CONFLICT DO NOTHING', [p.sid, ws, status, status === 'approved' ? new Date() : null]);
+      }
+    }
+    // training contracts, exam attempts, CPD
+    const trainees = people.filter(p => p.cat !== 'employee');
+    for (const [i, p] of trainees.entries()) {
+      const start = i === 0 ? ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - 35, 1))) : p.doj;
+      const end = ymd(new Date(new Date(start + 'T00:00:00Z').setUTCMonth(new Date(start + 'T00:00:00Z').getUTCMonth() + 36) - 864e5));
+      await q("INSERT INTO articles(staff_id, body, contract_no, start_date, end_date, principal) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", [p.sid, p.cat === 'acca' ? 'ACCA' : 'ICAP', 'TC-' + (4100 + i), start, end, partners[p.pi].name]);
+      const body = p.cat === 'acca' ? 'ACCA' : 'ICAP';
+      const papers = body === 'ICAP' ? [['CAF', 'CAF-1 Financial Accounting & Reporting I', 'Spring 2025', 'Pass', 64], ['CAF', 'CAF-5 Financial Accounting & Reporting II', 'Autumn 2025', 'Fail', 44], ['CAF', 'CAF-5 Financial Accounting & Reporting II', 'Spring 2026', 'Pass', 58], ['CFAP', 'CFAP-1 Advanced Accounting & Financial Reporting', 'Autumn 2026', 'Awaited', null]]
+        : [['Applied Knowledge', 'BT Business & Technology', 'Mar 2025', 'Exempt', null], ['Applied Skills', 'FR Financial Reporting', 'Jun 2025', 'Pass', 61], ['Applied Skills', 'AA Audit & Assurance', 'Sep 2026', 'Awaited', null]];
+      for (const [lv, paper, ses, res, mk] of papers) await q('INSERT INTO exam_attempts(staff_id, body, level, paper, session, result, marks, verified_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [p.sid, body, lv, paper, ses, res, mk, res === 'Awaited' ? null : req.user.id]);
+      await q("INSERT INTO training_log(staff_id, area, from_date, to_date, hours, client, supervisor, notes, verified_by) VALUES($1,'Audit & assurance',$2,$3,$4,'Various clients',$5,'Hours brought forward from the training register',$6)",
+        [p.sid, start, addD(today, -30), i === 0 ? 3900 : 300 + Math.floor(R() * 400), people.find(x => x.pi === p.pi && x.role === 'manager')?.name || '', req.user.id]);
+    }
+    const yr = today.slice(0, 4);
+    for (const p of people.filter(x => x.role === 'manager' || x.k <= 2).slice(0, 6)) {
+      const st = (await q('SELECT data FROM staff WHERE id=$1', [p.sid])).rows[0].data, qb = (st.quals || []).find(x => /member|qualified/i.test(x.status || ''));
+      if (!qb) continue; const body = /icap/i.test(qb.body) ? 'ICAP' : /acca/i.test(qb.body) ? 'ACCA' : qb.body.slice(0, 20);
+      for (const [title, prov, m, h, sd] of [['IFRS 18 — presentation and disclosure', body === 'ACCA' ? 'ACCA Pakistan' : 'ICAP', '03', 8, true], ['Audit quality and ISQM 1 refresher', 'Firm training', '06', 6, true], ['Reading — technical updates', 'Self-study', '09', 4, false]])
+        await q('INSERT INTO cpd(staff_id, body, title, provider, date, hours, structured, verified_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [p.sid, body, title, prov, `${yr}-${m}-15`, h, sd, req.user.id]);
+    }
+    // announcements
+    for (const [title, body, cat, pinned, parts] of [
+      ['Office closed on 25 December', 'The office will be closed on Thursday 25 December for Quaid-e-Azam Day. Client teams on site should agree working arrangements with their manager.', 'Holiday', true, []],
+      ['Updated leave policy', 'Exam / study leave for CA and ACCA trainees must now be applied for at least 14 days before the exam. See the Study pack for the policy document.', 'Policy', false, []],
+      [`${partners[0].name} group: year-end planning meeting`, 'All staff in the group: planning meeting on Monday at 10:00 in the 3rd floor meeting room.', 'Event', false, [partners[0].id]],
+    ]) await q('INSERT INTO announcements(title, body, category, pinned, partner_ids, starts_on, created_by, created_name, demo) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true)', [title, body, cat, pinned, parts, addD(today, -2), req.user.id, 'Asma Javed (HR Manager)']);
+    // provident fund: opening balances and one loan against PF
+    const pfm = (await q("SELECT id FROM staff WHERE data->>'demo'='true' AND (data->'pay'->>'in_pf')::boolean")).rows;
+    for (const [i, r] of pfm.entries()) await q("INSERT INTO pf_ledger(staff_id, date, kind, amount, notes) VALUES($1,$2,'opening',$3,'Balance brought forward (demo)')", [r.id, `${yr}-07-01`, 150000 + i * 37500]);
+    if (pfm[0]) await q("INSERT INTO loans(staff_id, kind, amount, instalment, first_month, approved_by, reference, notes, paid_on) VALUES($1,'pf_loan',80000,10000,$2,'Asma Javed','PF loan (demo)','Loan against provident fund',$3)", [pfm[0].id, ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1))), today]);
+    // one resignation in clearance
+    const leaver = people.filter(p => p.cat === 'employee' && p.role !== 'manager' && !REL[p.name] && p.k > 1)[1];
+    if (leaver) await q(`INSERT INTO exits(staff_id, type, status, reason, requested_lwd, notice_days, lwd, clearance, history) VALUES($1,'Resignation','clearance','Moving to industry role',$2,30,$2,$3,$4)`,
+      [leaver.sid, addD(today, 24), JSON.stringify({ it: { done: false }, handover: { done: true, by: 'Reporting head (demo)', at: new Date().toISOString() } }), JSON.stringify([{ at: new Date().toISOString(), by: leaver.name, what: 'Resignation submitted (demo)' }, { at: new Date().toISOString(), by: 'Asma Javed (HR Manager)', what: 'Accepted (demo)' }])]);
+
     await log(req.user, 'demo', null, 'demo data loaded', `${people.length} staff, ${CLIENTS.length} clients, ${days.length} working days of attendance`);
     res.json({ staff: people.length, clients: CLIENTS.length, days: days.length, password: DEMO_PASSWORD,
       logins: people.filter(p => p.k <= 1 || REL[p.name]).map(p => ({ name: p.name, email: `${p.name.split(' ')[0].toLowerCase()}.${p.name.split(' ').at(-1).toLowerCase()}@${DOMAIN}`, role: p.role })).concat([{ name: 'Kamran Haider (partner — signs letters)', email: 'kamran.haider@' + DOMAIN, role: 'manager' }, { name: 'Saad Mirza (partner — Kiran\'s letter to sign)', email: 'saad.mirza@' + DOMAIN, role: 'manager' }, { name: 'Asma Javed (HR Manager — approves forms)', email: 'hr.manager@' + DOMAIN, role: 'hrmanager' }, { name: 'Sana Khalid (HR Officer)', email: 'hr@' + DOMAIN, role: 'hr' }, { name: 'Areeba Shah (CA trainee — form waiting for approval)', email: 'areeba.shah@' + DOMAIN, role: 'joiner' }, { name: 'Noman Akhtar (new joiner — still filling)', email: 'noman.akhtar@' + DOMAIN, role: 'joiner' }]) });
