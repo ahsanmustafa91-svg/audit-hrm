@@ -49,7 +49,7 @@ function ask(msg, ok, label = 'Confirm') {
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while (p = p.previousElementSibling) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
-let ME = null, S = {}, PUB = {}, W = null, loginTab = 'in', ORG = [], REG = null, STUDY = 0;
+let ME = null, S = {}, PUB = {}, W = null, loginTab = 'in', ORG = [], REG = null, STUDY = 0, PARTNER = [];
 const PORTAL = location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'emp';
 document.body.classList.add(PORTAL === 'admin' ? 'p-admin' : 'p-emp');
 const isHR = () => ME && ['admin', 'hrmanager', 'hr'].includes(ME.role);
@@ -158,7 +158,7 @@ const IC = {
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
 const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
   attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
-  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form' };
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash' };
 // initials avatar, tinted from the firm purples
 const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
 function avatar(name, cls = '', photo) {
@@ -169,15 +169,16 @@ function avatar(name, cls = '', photo) {
 function navItems() {
   const r = ME.role;
   if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
-    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['studypack', 'Study pack']] },
+    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['studypack', 'Study pack']] },
     { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
     { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['claims', 'Reimbursements']] },
     ['settings', 'Settings']];
   if (r === 'joiner') return [['my', 'My onboarding']];
-  if (!ME.staff_id) return [['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])];
-  const main = [['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips']];
+  const pd = PARTNER.length ? [['partner', 'Partner dashboard']] : [];
+  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])];
+  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips']];
   const more = [];
-  if (r === 'manager') more.push(['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
+  if (r === 'manager') more.push(['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', PARTNER.length ? 'My people' : 'My team']);
   if (LIFE.tasks.length || r === 'manager') more.push(['reviews', 'Reviews & signing']);
   if (STUDY) more.push(['study', 'Study pack']);
   more.push(['me', 'My profile']);
@@ -186,15 +187,15 @@ function navItems() {
 const flatNav = () => navItems().flatMap(x => Array.isArray(x) ? [x] : x.items);
 // keep routes that live "inside" a section highlighted on that section
 const NAVALIAS = { edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
-const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks'];
-const EMP_ROUTES = ['mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
+const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks', 'partners'];
+const EMP_ROUTES = ['partner', 'mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   cur = NAVALIAS[cur] && !flatNav().some(([k]) => k === cur) ? NAVALIAS[cur] : cur;
   const nav = navItems(), countKey = PORTAL === 'admin' ? 'tasks' : 'mytasks', cnt = PORTAL === 'admin' ? 'tcount' : 'tcount mcount';
   const link = ([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}<span class="lbl">${t}</span>${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`;
   const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
   const tabKeys = PORTAL === 'admin' ? [['dash', 'Home'], ['tasks', 'Tasks'], ['staff', 'Staff'], ['attendance', 'Attendance']]
-    : ME.role === 'joiner' ? [] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
+    : ME.role === 'joiner' ? [] : PARTNER.length ? [['partner', 'Section'], ['mytasks', 'Tasks'], ['reviews', 'Reviews'], ...(ME.staff_id ? [['attend', 'Attendance']] : [])] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
   const tabbar = tabKeys.length ? `<nav class="tabbar" aria-label="Main">${tabKeys.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`).join('')}<button id="msheet" type="button">${icon('grid')}Menu</button></nav>` : '';
   root.innerHTML = `<div class="shell"><header class="top"><a class="mark" href="#" style="text-decoration:none"><i></i><span>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></span></a>
    <nav class="pills" aria-label="Main">${pills}</nav>
@@ -225,19 +226,19 @@ async function render() {
   if (!ME) return vLogin();
   if (PORTAL === 'admin' && !isHR()) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>HR Admin Portal</div></div><div class="form"><h2>This portal is for HR staff</h2><p class="muted">Your account uses the Employee Portal.</p><a class="btn" href="/">Go to the Employee Portal</a></div></div>`; return; }
   if (PORTAL === 'emp' && isHR() && !ME.staff_id) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>Employee Portal</div></div><div class="form"><h2>Your account is an HR administrator account</h2><p class="muted">It isn't linked to a staff record, so there's nothing to show here.</p><a class="btn" href="/admin">Go to the HR Admin Portal</a></div></div>`; return; }
-  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'mytasks' : 'home');
+  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : PARTNER.length ? 'partner' : !ME.staff_id ? 'mytasks' : 'home');
   let [k, id] = h.split('-');
-  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'mytasks' : 'home';
+  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : PARTNER.length ? 'partner' : !ME.staff_id ? 'mytasks' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, mytasks: vMyTasks, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, mytasks: vMyTasks, partner: () => vPartner(+id || null), partners: () => vPartner(+id || null), confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
 document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => d.open = false); });
 window.addEventListener('hashchange', () => { $$('.modal,.sheet').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
-  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; } catch { ME = null; }
+  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; PARTNER = PORTAL === 'emp' && ME.role !== 'joiner' ? await api('GET', '/api/partner/mine').catch(() => []) : []; } catch { ME = null; }
   render();
 }
 
@@ -879,6 +880,74 @@ async function vHome() {
   $('#ql2').onclick = e => { e.preventDefault(); leaveForm(null); };
 }
 
+/* ================= partner dashboard ================= */
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+let pFlt = { sub: '', cat: '', q: '' };
+const CATPILL = { ca_trainee: 'background:var(--p);color:#fff', acca: 'background:var(--p5);color:var(--p)', employee: 'background:#EEF0F6;color:#4B4F66' };
+async function vPartner(gid) {
+  const nav = PORTAL === 'admin' ? 'partners' : 'partner';
+  loading(nav);
+  let d;
+  try { d = await api('GET', '/api/partner/dashboard' + (gid ? '?partner=' + gid : '')); }
+  catch (e) { return shell(`<div class="head"><h1>Partner dashboard</h1></div><div class="card"><p>${esc(e.message)}</p></div>`, nav); }
+  const hour = new Date().getHours(), names = d.groups.map(g => g.name).join(' & ');
+  const subsAll = [...new Set([...d.subs.map(x => x.name), ...d.staff.map(x => x.sub)])];
+  const base = d.staff.filter(x => (!pFlt.sub || x.sub === pFlt.sub) && (!pFlt.cat || (pFlt.cat === 'trainee' ? x.trainee : x.category === pFlt.cat)));
+  const rows = base.filter(x => !pFlt.q || [x.name, x.code, x.designation, x.client].join(' ').toLowerCase().includes(pFlt.q.toLowerCase()));
+  const cnt = c => d.staff.filter(x => (!pFlt.sub || x.sub === pFlt.sub) && (c === 'trainee' ? x.trainee : !c || x.category === c)).length;
+  const onLeave = base.filter(x => x.on_leave), present = base.filter(x => x.in_time), expected = base.length - onLeave.length;
+  const ca = base.filter(x => x.category === 'ca_trainee').length, acca = base.filter(x => x.category === 'acca').length, emp = base.filter(x => x.category === 'employee').length;
+  const inProb = base.filter(x => x.case_status && !['done', 'closed'].includes(x.case_status));
+  const curM = new Date().toISOString().slice(0, 7);
+  const bySub = subsAll.map(sb => ({ sb, list: d.staff.filter(x => x.sub === sb && (!pFlt.cat || (pFlt.cat === 'trainee' ? x.trainee : x.category === pFlt.cat))) }));
+  const smax = Math.max(1, ...bySub.map(x => x.list.length));
+  const today = x => x.on_leave ? `<span class="pill ok">On ${esc(x.on_leave)}</span>` : x.in_time ? `<span class="pill ${x.late ? 'warn' : ''}">${x.late ? 'Late' : 'In'} ${esc(x.in_time)}${x.out_time ? '–' + esc(x.out_time) : ''}</span>${x.in_place ? `<div class="small muted">${esc(x.in_place)}</div>` : ''}` : d.non_working ? `<span class="pill grey">${esc(d.non_working)}</span>` : '<span class="pill bad">Not marked</span>';
+  const lv = d.leave.filter(l => d.staff.some(x => x.id === l.staff_id && base.includes(x)));
+  shell(`<div class="head"><div><p class="muted small" style="margin:0 0 4px">${PORTAL === 'admin' ? 'People › Partner dashboards' : 'Partner dashboard'}</p><h1>${PORTAL === 'admin' ? esc(names) : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!`}</h1>
+   <p class="muted">${PORTAL === 'admin' ? 'What the partner sees — only this partner group' : `Your partner group: <b>${esc(names)}</b>`} · ${d.staff.length} people · ${plural(d.staff.filter(x => x.trainee).length, 'trainee')}, ${plural(d.staff.filter(x => !x.trainee).length, 'employee')}</p></div>
+   <div class="acts">${d.all.length > 1 ? `<select id="pg" style="width:auto;border-radius:999px">${PORTAL === 'emp' ? `<option value="">All my groups</option>` : ''}${d.all.map(g => `<option value="${g.id}" ${d.groups.length === 1 && d.groups[0].id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
+   <span class="chip">${icon('cal')}${new Date(d.today + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+   <div class="tabs sx" style="flex:none">${[['', 'All sections'], ...subsAll.map(x => [x, x])].map(([k, t]) => `<button class="${pFlt.sub === k ? 'on' : ''}" data-ps="${esc(k)}">${esc(t)} <span style="opacity:.7">${k ? d.staff.filter(x => x.sub === k).length : d.staff.length}</span></button>`).join('')}</div>
+   <div class="tabs sx" style="flex:none">${[['', 'Everyone'], ['trainee', 'All trainees'], ['ca_trainee', 'CA'], ['acca', 'ACCA'], ['employee', 'Employees']].map(([k, t]) => `<button class="${pFlt.cat === k ? 'on' : ''}" data-pc="${k}">${t} <span style="opacity:.7">${cnt(k)}</span></button>`).join('')}</div></div>
+  <div class="grid g4">
+   <div class="card ktile"><div class="cardhd"><h3>${pFlt.sub ? esc(pFlt.sub) : 'Section'} headcount</h3><a class="arrow" href="#ptable">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${base.length}</div><div class="sub">${ca} CA · ${acca} ACCA · ${emp} employees</div></div>
+    <div class="blocks">${[[ca, 'var(--p)'], [acca, 'var(--c3)'], [emp, 'var(--c2)']].map(([n, c]) => `<i style="height:${Math.max(8, n / Math.max(1, ca, acca, emp) * 48)}px;background:${c}"></i>`).join('')}</div></div></div>
+   <div class="card ktile"><div class="cardhd"><h3>Present today</h3><a class="arrow" href="#ptable">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${present.length}<span style="font-size:20px;color:var(--mute)">/${expected}</span></div><div class="sub">${d.non_working ? esc(d.non_working) : `${present.filter(x => x.late).length} late · ${Math.max(0, expected - present.length)} not marked`}</div></div>${gauge(expected ? present.length / expected : 0, expected ? Math.round(present.length / expected * 100) + '%' : '—')}</div></div>
+   <div class="card ktile"><div class="cardhd"><h3>On leave today</h3><a class="arrow" href="#pleave">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${String(onLeave.length).padStart(2, '0')}</div><div class="sub">${lv.filter(l => l.status === 'Pending').length} request${lv.filter(l => l.status === 'Pending').length === 1 ? '' : 's'} pending · ${d.claims.n} claim${d.claims.n === 1 ? '' : 's'}</div></div>
+    <div class="minibars">${d.attRate.map(x => `<i class="${x.month === curM ? 'hi' : ''}" style="height:${Math.max(6, x.rate / 100 * 48)}px"></i>`).join('')}</div></div></div>
+   <div class="card ktile"><div class="cardhd"><h3>Probation & confirmation</h3><a class="arrow" href="#pprob">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${inProb.length}</div><div class="sub">${d.toSign.length ? `<span class="down">${d.toSign.length} letter${d.toSign.length > 1 ? 's' : ''} for you to sign</span>` : 'Nothing for you to sign'}</div></div>${gauge(inProb.length ? inProb.filter(x => ['pf', 'registration'].includes(x.case_status)).length / inProb.length : 1, 'progress')}</div></div></div>
+  ${d.toSign.length && PORTAL === 'emp' ? `<a class="card banner" style="margin-top:14px" href="#case-${d.toSign[0].id}"><b>${d.toSign.length} confirmation letter${d.toSign.length > 1 ? 's' : ''} waiting for your signature</b> — ${esc(d.toSign.map(x => x.name).join(', '))} ›</a>` : ''}
+  <div class="grid g21" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><div><h2>Attendance rate</h2><p class="small muted" style="margin:2px 0 0">Your section, share of working days marked</p></div></div>${colChart(d.attRate.map(x => ({ label: x.label, value: x.rate, tip: x.rate + '%', hi: x.month === curM })), 100, ['100%', '75%', '50%', '25%', '0%'])}</div>
+   <div class="card"><div class="cardhd"><div><h2>People by sub-section</h2><p class="small muted" style="margin:2px 0 0">${pFlt.cat ? esc(pFlt.cat === 'trainee' ? 'Trainees' : catName(pFlt.cat)) : 'Trainees and employees'}</p></div></div>
+    ${colChart(bySub.map(x => ({ label: x.sb, value: x.list.length, tip: x.list.length, hi: pFlt.sub ? x.sb === pFlt.sub : false })), smax, [smax, '', Math.round(smax / 2), '', 0])}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${bySub.map(x => `<span class="pill soft">${esc(x.sb)}: ${plural(x.list.filter(y => y.trainee).length, 'trainee')} · ${x.list.filter(y => !y.trainee).length} staff</span>`).join('')}</div></div></div>
+  <div class="grid g3" style="margin-top:14px">
+   <div class="card" id="pprob"><div class="cardhd"><h2>Probation & confirmation</h2>${PORTAL === 'emp' ? `<a class="arrow" href="#reviews">${icon('arrow')}</a>` : `<a class="arrow" href="#confirm">${icon('arrow')}</a>`}</div>
+    ${inProb.map(x => `<a class="prow" href="#case-${x.case_id}" style="color:inherit;text-decoration:none">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)}</b><span>${esc(catName(x.category))} · ends ${esc(x.probation_end || '')}</span></div><span class="pill ${x.case_status === 'sign' ? 'bad' : x.case_status === 'review' ? 'warn' : ''}">${esc(x.case_label)}</span></a>`).join('') || '<p class="muted">No one on probation review.</p>'}</div>
+   <div class="card"><div class="cardhd"><h2>At clients today</h2></div>
+    ${d.clients.filter(c => base.some(x => x.client === c.name)).map(c => { const ppl = base.filter(x => x.client === c.name); return `<div class="prow"><span class="av sm" style="background:var(--p3);color:var(--p)">${icon('brief')}</span><div class="t"><b>${esc(c.name)}</b><span>${esc(ppl.map(x => x.name).join(', '))}</span></div><span class="datepill">${ppl.length}</span></div>`; }).join('') || '<p class="muted">No one deployed at a client today.</p>'}
+    ${base.filter(x => !x.client && !x.on_leave).length ? `<div class="prow"><span class="av sm">${icon('home')}</span><div class="t"><b>Office / not deployed</b><span>${base.filter(x => !x.client && !x.on_leave).length} people</span></div></div>` : ''}</div>
+   <div class="card" id="pleave"><div class="cardhd"><h2>Leave in your section</h2></div>
+    ${lv.map(l => `<div class="prow">${avatar(l.name, 'sm')}<div class="t"><b>${esc(l.name)}</b><span>${esc(l.type)} · ${l.days} day${+l.days === 1 ? '' : 's'}${l.status === 'Pending' ? ' · with ' + esc(l.with_name) : ''}</span></div><div style="text-align:right"><span class="datepill">${esc(l.f)}${l.t !== l.f ? ' – ' + esc(l.t) : ''}</span><div style="margin-top:4px">${pill(l.status)}</div></div></div>`).join('') || '<p class="muted">No pending or upcoming leave.</p>'}</div></div>
+  <div class="card" id="ptable" style="margin-top:14px"><div class="cardhd" style="align-items:center"><div><h2>People</h2><p class="small muted" style="margin:2px 0 0">${rows.length} shown${pFlt.sub ? ' · ' + esc(pFlt.sub) : ''}</p></div><input id="pq" placeholder="Search name, code, client" value="${esc(pFlt.q)}" style="max-width:280px;border-radius:999px"></div>
+   <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Code</th><th>Category</th><th>Sub-section</th><th>Reporting to</th><th>Today</th><th>Client</th><th>Probation</th></tr></thead><tbody>
+   ${rows.map(x => `<tr class="click" data-go="#staff-${x.id}"><td data-l="Name"><div style="display:flex;gap:10px;align-items:center">${avatar(x.name, 'sm', x.photo ? '/api/files/' + x.photo : '')}<div><b>${esc(x.name || 'Unnamed')}</b><div class="small muted">${esc(x.designation || '')}</div></div></div></td>
+    <td data-l="Code" class="code">${esc(x.code || '—')}</td><td data-l="Category"><span class="pill" style="${CATPILL[x.category] || ''}">${esc(catName(x.category))}</span></td><td data-l="Sub-section">${esc(x.sub)}</td><td data-l="Reporting to" class="small">${esc(x.manager || '—')}</td>
+    <td data-l="Today">${today(x)}</td><td data-l="Client" class="small">${esc(x.client || '—')}</td><td data-l="Probation">${x.case_status && !['done', 'closed'].includes(x.case_status) ? `<span class="pill warn">${esc(x.case_label)}</span>` : x.status !== 'Completed' ? pill(x.status) : '<span class="small muted">Confirmed / cleared</span>'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No one matches.</td></tr>'}</tbody></table></div></div>`, nav);
+  $$('[data-ps]').forEach(b => b.onclick = () => { pFlt.sub = b.dataset.ps; vPartner(gid); });
+  $$('[data-pc]').forEach(b => b.onclick = () => { pFlt.cat = b.dataset.pc; vPartner(gid); });
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  if ($('#pg')) $('#pg').onchange = e => { pFlt.sub = ''; location.hash = '#' + nav + (e.target.value ? '-' + e.target.value : ''); };
+  let tmr; $('#pq').oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => { pFlt.q = e.target.value; vPartner(gid).then(() => { const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
+  $$('a.arrow[href^="#p"]').forEach(a => a.onclick = e => { const el = document.getElementById(a.getAttribute('href').slice(1)); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth' }); } });
+}
+
 /* ================= invite joiner ================= */
 function inviteJoiner() {
   modal(`<h2>Invite a new joiner</h2><p class="muted small">Creates their file and a login. They fill in the full onboarding form themselves in the Employee Portal; you review and complete it afterwards.</p>
@@ -947,12 +1016,12 @@ async function vProfile(id, self) {
    ${adminUI() ? `<p class="small">Reporting manager: ${mgr ? esc(mgr.name) : '<span class="muted">not set</span>'}</p>` : ''}
    <h3 style="margin-top:16px">Checklist</h3>${cl.map(([t, d]) => `<div class="small" style="padding:4px 0">${d ? '✓' : '○'} <span class="${d ? '' : 'muted'}">${esc(t)}</span></div>`).join('')}</div>
   <div>${pendCard}<div class="card"><h2>Personal & contact</h2><dl>
-   <dt>Father's name</dt><dd>${esc(p.father || '—')}</dd><dt>Date of birth</dt><dd>${esc(p.dob || '—')}</dd><dt>CNIC</dt><dd>${esc(p.cnic || '—')}</dd><dt>Gender</dt><dd>${esc(p.gender || '—')}</dd>
+   <dt>Father's name</dt><dd>${esc(p.father || '—')}</dd><dt>Date of birth</dt><dd>${esc(p.dob || '—')}</dd>${self || adminUI() ? `<dt>CNIC</dt><dd>${esc(p.cnic || '—')}</dd>` : ''}<dt>Gender</dt><dd>${esc(p.gender || '—')}</dd>
    <dt>Mobile</dt><dd>${esc(p.mobile || '—')}</dd><dt>Personal email</dt><dd>${esc(p.email || '—')}</dd><dt>Address</dt><dd>${esc(p.address || '—')}</dd>
    <dt>Next of kin</dt><dd>${esc(r.nok?.name || '—')} ${r.nok?.relation ? '(' + esc(r.nok.relation) + ')' : ''} ${esc(r.nok?.mobile || '')}</dd></dl></div>
   <div class="card"><h2>Education & qualifications</h2><dl>${(r.education || []).filter(x => x.degree).map(x => `<dt>${esc(x.year || '')}</dt><dd>${esc(x.degree)} — ${esc(x.institute || '')}${x.grade ? ' (' + esc(x.grade) + ')' : ''}</dd>`).join('')}${(r.quals || []).filter(x => x.body).map(x => `<dt>${esc(x.body)}</dt><dd>${esc(x.status || '')}${x.papers ? ' · ' + esc(x.papers) : ''}${x.regno ? ' · Reg ' + esc(x.regno) : ''}</dd>`).join('')}${!(r.education || []).some(x => x.degree) ? '<dt>—</dt><dd class="muted">Not provided yet</dd>' : ''}</dl>
    ${(r.employment || []).some(x => x.employer) ? `<div class="sec">Previous employment</div><dl style="margin-top:0">${r.employment.filter(x => x.employer).map(x => `<dt>${esc(x.from || '')} – ${esc(x.to || '')}</dt><dd>${esc(x.designation || '')}, ${esc(x.employer)}</dd>`).join('')}</dl>` : ''}</div>
-  <div class="card"><h2>Bank & insurance</h2><dl><dt>Salary account</dt><dd>${esc(r.bank?.name || '—')} ${r.bank?.iban ? '· ' + esc(r.bank.iban) : ''}</dd><dt>Account title</dt><dd>${esc(r.bank?.title || '—')}</dd><dt>GIS nominee</dt><dd>${esc([r.gis?.name, r.gis?.relation].filter(Boolean).join(' · ') || '—')}</dd></dl></div>
+  ${self || adminUI() ? '' : '<!--'}<div class="card"><h2>Bank & insurance</h2><dl><dt>Salary account</dt><dd>${esc(r.bank?.name || '—')} ${r.bank?.iban ? '· ' + esc(r.bank.iban) : ''}</dd><dt>Account title</dt><dd>${esc(r.bank?.title || '—')}</dd><dt>GIS nominee</dt><dd>${esc([r.gis?.name, r.gis?.relation].filter(Boolean).join(' · ') || '—')}</dd></dl></div>${self || adminUI() ? '' : '-->'}
   <div class="card"><h2>Contract</h2><dl><dt>Category</dt><dd>${esc(catName(r.category))}</dd>${r.prof?.icap_crn ? `<dt>ICAP CRN</dt><dd>${esc(r.prof.icap_crn)}</dd>` : ''}${r.prof?.acca_no ? `<dt>ACCA reg. no.</dt><dd>${esc(r.prof.acca_no)}</dd>` : ''}<dt>Contractual status</dt><dd>${esc(c.status || '—')}</dd><dt>Date of joining</dt><dd>${esc(r.doj || '—')}</dd>
    <dt>Contract period</dt><dd>${esc(c.start || '—')} → ${esc(c.end || 'open-ended')}</dd><dt>Probation</dt><dd>${c.probation ? esc(c.probation) + ' months' : '—'}</dd><dt>Notice period</dt><dd>${esc(c.notice || '—')}</dd><dt>Terms</dt><dd>${esc(c.terms || '—')}</dd>
    <dt>Official email</dt><dd>${esc(r.it?.email || '—')} ${r.it?.status ? pill(r.it.status) : ''}</dd>${r.exit_date ? `<dt>Exit date</dt><dd>${esc(r.exit_date)}</dd>` : ''}</dl></div>
@@ -1567,11 +1636,11 @@ async function vSettings() {
     await loadOrg();
     const ousers = await api('GET', '/api/users');
     body = `<div class="head" style="margin-bottom:10px"><p class="muted" style="margin:0">Each partner group has its own sub-sections. New partner groups start with External Audit, Internal Audit and Advisory.</p><button class="btn" id="np">+ Partner group</button></div>
-    <div class="grid g3">${ORG.map(p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h3>${esc(p.name)}</h3><p class="small muted" style="margin:4px 0 0">${esc(p.head_name || '')}${p.active ? '' : ' · inactive'}<br>Signs letters: ${esc(ousers.find(u => u.id === p.signatory_user_id)?.name || 'not set')}</p></div><button class="btn sm ghost" data-pe="${p.id}">Edit</button></div>
+    <div class="grid g3">${ORG.map(p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h3>${esc(p.name)}</h3><p class="small muted" style="margin:4px 0 0">${esc(p.head_name || '')}${p.active ? '' : ' · inactive'}<br>Partner login (dashboard &amp; signs letters): ${esc(ousers.find(u => u.id === p.signatory_user_id)?.name || 'not set')}</p></div><button class="btn sm ghost" data-pe="${p.id}">Edit</button></div>
     ${p.subs.map(x => `<div class="row" style="padding:8px 0"><span class="${x.active ? '' : 'muted'}">${esc(x.name)}${x.active ? '' : ' (not in use)'}</span><button class="btn sm ghost" data-xe="${x.id}" data-xp="${p.id}">Edit</button></div>`).join('')}
     <button class="btn sm ghost" style="margin-top:8px" data-xa="${p.id}">+ Sub-section</button></div>`).join('') || '<div class="card muted">No partner groups yet.</div>'}</div>`;
     extra = () => {
-      const pForm = p => modal(`<h2>${p ? 'Edit' : 'New'} partner group</h2><form id="pf" class="grid"><label class="f">Name (shown everywhere)<input name="name" required value="${esc(p?.name || '')}" placeholder="e.g. the partner's name"></label><label class="f">Partner / head<input name="head_name" value="${esc(p?.head_name || '')}"></label><label class="f">Signing partner (signs confirmation letters)<select name="signatory_user_id"><option value="">—</option>${ousers.filter(u => u.active && ['manager', 'hrmanager', 'admin'].includes(u.role)).map(u => `<option value="${u.id}" ${p?.signatory_user_id === u.id ? 'selected' : ''}>${esc(u.name)} · ${ROLES[u.role]}</option>`).join('')}</select></label><label class="f">Order<input type="number" name="sort_order" value="${p?.sort_order || (ORG.length + 1) * 10}"></label>${p ? `<label class="chk"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>Active</label>` : ''}<p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+      const pForm = p => modal(`<h2>${p ? 'Edit' : 'New'} partner group</h2><form id="pf" class="grid"><label class="f">Name (shown everywhere)<input name="name" required value="${esc(p?.name || '')}" placeholder="e.g. the partner's name"></label><label class="f">Partner / head<input name="head_name" value="${esc(p?.head_name || '')}"></label><label class="f">Partner login — sees this group on the Partner dashboard and signs confirmation letters<select name="signatory_user_id"><option value="">—</option>${ousers.filter(u => u.active && ['manager', 'hrmanager', 'admin'].includes(u.role)).map(u => `<option value="${u.id}" ${p?.signatory_user_id === u.id ? 'selected' : ''}>${esc(u.name)} · ${ROLES[u.role]}</option>`).join('')}</select></label><label class="f">Order<input type="number" name="sort_order" value="${p?.sort_order || (ORG.length + 1) * 10}"></label>${p ? `<label class="chk"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>Active</label>` : ''}<p class="err" id="pe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
         (m, close) => m.querySelector('#pf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = p?.id; if (p) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/partners', d); close(); vSettings(); } catch (er) { m.querySelector('#pe').textContent = er.message; } });
       const xForm = (pid, x) => modal(`<h2>${x ? 'Edit' : 'New'} sub-section</h2><form id="xf" class="grid"><label class="f">Name<input name="name" required value="${esc(x?.name || '')}" placeholder="e.g. Tax, Corporate & Secretarial"></label>${x ? `<label class="chk"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="xe"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
         (m, close) => m.querySelector('#xf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = x?.id; d.partner_id = pid; if (x) d.active = !!e.target.active.checked; try { await api('POST', '/api/org/subsections', d); close(); vSettings(); } catch (er) { m.querySelector('#xe').textContent = er.message; } });

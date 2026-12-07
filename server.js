@@ -61,7 +61,8 @@ async function canSee(u, staffId) {
   if (!Number.isInteger(+staffId) || !+staffId) return isHR(u) ? true : false;
   if (isHR(u) || u.staff_id === +staffId) return true;
   if (u.role === 'manager') {
-    const r = await q("SELECT 1 FROM staff WHERE id=$1 AND NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2", [staffId, u.id]);
+    const r = await q(`SELECT 1 FROM staff WHERE id=$1 AND (NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2
+      OR NULLIF(NULLIF(data->>'partner_id',''),'null')::int IN (SELECT id FROM partners WHERE signatory_user_id=$2))`, [staffId, u.id]);
     return !!r.rows[0];
   }
   return false;
@@ -152,7 +153,8 @@ const staffRow = r => ({ id: r.id, code: r.code, status: r.status, category: r.c
 app.get('/api/staff', auth(), wrap(async (req, res) => {
   let r;
   if (isHR(req.user)) r = await q('SELECT * FROM staff ORDER BY code NULLS LAST, id');
-  else if (req.user.role === 'manager') r = await q("SELECT * FROM staff WHERE id=$1 OR NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2 ORDER BY code", [req.user.staff_id, req.user.id]);
+  else if (req.user.role === 'manager') r = await q(`SELECT * FROM staff WHERE id=$1 OR NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2
+    OR (status<>'Left' AND NULLIF(NULLIF(data->>'partner_id',''),'null')::int IN (SELECT id FROM partners WHERE signatory_user_id=$2)) ORDER BY code`, [req.user.staff_id, req.user.id]);
   else r = await q('SELECT * FROM staff WHERE id=$1', [req.user.staff_id]);
   const f = await q('SELECT id,staff_id,kind,name,size FROM files WHERE staff_id = ANY($1)', [r.rows.map(x => x.id)]);
   const u = await q('SELECT id,staff_id,email,role,active FROM users WHERE staff_id = ANY($1)', [r.rows.map(x => x.id)]);
@@ -363,6 +365,7 @@ const payroll = require('./payroll')(app, { q, pool, auth, wrap, bad, log, setti
 const attendance = require('./attendance')(app, { q, pool, auth, wrap, bad, log, settings, isHR });
 const lifecycle = require('./lifecycle')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
 const tasks = require('./tasks')(app, { q, auth, wrap, settings, canApprove });
+require('./partner')(app, { q, auth, wrap, bad, settings, isHR });
 const onboarding = require('./onboarding')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, allotCode, REG_TYPES, upload });
 require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };

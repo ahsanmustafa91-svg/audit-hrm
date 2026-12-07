@@ -294,3 +294,4 @@ main svg:not(.gauge){max-width:24px;max-height:24px}
   .ktile{min-height:0;padding:16px}.ktile .num{font-size:32px}.ktile .row2{flex-wrap:wrap}.ktile .cardhd h3{font-size:14px}
   .head .acts{width:100%}
 }
+@media(max-width:700px){.tabs.sx{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.tabs.sx::-webkit-scrollbar{display:none}.tabs.sx button{flex:none}}
