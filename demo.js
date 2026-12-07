@@ -203,7 +203,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       const codeRow = (await q('SELECT code FROM staff WHERE id=$1', [p.sid])).rows[0];
       if (extra.letter) extra.letter.to.code = codeRow.code;
       return (await q(`INSERT INTO probation_cases(staff_id, track, probation_end, status, reviewer_id, signer_id, form, form_at, decision, letter, registration, pf)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [p.sid, track, endOf(p.doj), status, extra.reviewer || null, extra.signer || null, extra.form ? JSON.stringify(extra.form) : null, extra.form ? new Date() : null,
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (staff_id) WHERE status NOT IN ('done','closed') DO UPDATE SET track=EXCLUDED.track, probation_end=EXCLUDED.probation_end, status=EXCLUDED.status, reviewer_id=EXCLUDED.reviewer_id, signer_id=EXCLUDED.signer_id, form=EXCLUDED.form, form_at=EXCLUDED.form_at, decision=EXCLUDED.decision, letter=EXCLUDED.letter, registration=EXCLUDED.registration, pf=EXCLUDED.pf RETURNING id`, [p.sid, track, endOf(p.doj), status, extra.reviewer || null, extra.signer || null, extra.form ? JSON.stringify(extra.form) : null, extra.form ? new Date() : null,
         extra.decision ? JSON.stringify(extra.decision) : null, extra.letter ? JSON.stringify(extra.letter) : null, JSON.stringify(extra.registration || {}), extra.pf ? JSON.stringify(extra.pf) : null])).rows[0].id;
     };
     const mgrOf = p => P_(p.pi, 0).uid;

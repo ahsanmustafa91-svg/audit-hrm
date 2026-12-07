@@ -58,14 +58,15 @@ const auth = (...roles) => wrap(async (req, res, next) => {
 
 // who can see a staff record: HR, the person, or their reporting manager
 async function canSee(u, staffId) {
+  if (!Number.isInteger(+staffId) || !+staffId) return isHR(u) ? true : false;
   if (isHR(u) || u.staff_id === +staffId) return true;
   if (u.role === 'manager') {
-    const r = await q("SELECT 1 FROM staff WHERE id=$1 AND (data->>'manager_id')::int=$2", [staffId, u.id]);
+    const r = await q("SELECT 1 FROM staff WHERE id=$1 AND NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2", [staffId, u.id]);
     return !!r.rows[0];
   }
   return false;
 }
-const teamIds = async u => (await q("SELECT id FROM staff WHERE (data->>'manager_id')::int=$1", [u.id])).rows.map(r => r.id);
+const teamIds = async u => (await q("SELECT id FROM staff WHERE NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$1", [u.id])).rows.map(r => r.id);
 
 const ymd = d => { const x = new Date(d); return x.getUTCFullYear() + '-' + String(x.getUTCMonth() + 1).padStart(2, '0') + '-' + String(x.getUTCDate()).padStart(2, '0'); };
 async function workDays(from, to, half) {
@@ -151,7 +152,7 @@ const staffRow = r => ({ id: r.id, code: r.code, status: r.status, category: r.c
 app.get('/api/staff', auth(), wrap(async (req, res) => {
   let r;
   if (isHR(req.user)) r = await q('SELECT * FROM staff ORDER BY code NULLS LAST, id');
-  else if (req.user.role === 'manager') r = await q("SELECT * FROM staff WHERE id=$1 OR (data->>'manager_id')::int=$2 ORDER BY code", [req.user.staff_id, req.user.id]);
+  else if (req.user.role === 'manager') r = await q("SELECT * FROM staff WHERE id=$1 OR NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$2 ORDER BY code", [req.user.staff_id, req.user.id]);
   else r = await q('SELECT * FROM staff WHERE id=$1', [req.user.staff_id]);
   const f = await q('SELECT id,staff_id,kind,name,size FROM files WHERE staff_id = ANY($1)', [r.rows.map(x => x.id)]);
   const u = await q('SELECT id,staff_id,email,role,active FROM users WHERE staff_id = ANY($1)', [r.rows.map(x => x.id)]);

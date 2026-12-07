@@ -49,7 +49,7 @@ const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h *
 module.exports = function register(app, { q, pool, auth, wrap, bad, log, settings, isHR }) {
   const hr = auth('hr'), mgr = auth('hr', 'manager');
   async function AS() { const s = await settings(); return { ...DEFAULT_ATT, ...(s.attendance || {}) }; }
-  const teamIds = async u => (await q("SELECT id FROM staff WHERE (data->>'manager_id')::int=$1", [u.id])).rows.map(r => r.id);
+  const teamIds = async u => (await q("SELECT id FROM staff WHERE NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$1", [u.id])).rows.map(r => r.id);
   const scopeIds = async u => isHR(u) ? null : [...await teamIds(u), u.staff_id].filter(Boolean);
 
   /* ---------- organisation ---------- */

@@ -195,3 +195,5 @@ nav.rail a.bell{background:#ffffff14}
 .tasklist .tags{display:flex;gap:6px;align-items:center;flex:none}
 .tasklist .go{color:var(--mute);font-size:20px}
 .card .tasklist .task{padding:10px 0}
+.pill.soft{background:var(--p5,#f3eefa);color:var(--p,#4f2d7f);border:1px solid var(--p4,#d9c9ef)}
+.tasklist .sec{margin:12px 0 4px}

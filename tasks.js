@@ -12,71 +12,135 @@ const daysSince = ts => ts ? Math.floor((Date.now() - new Date(ts).getTime()) / 
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 
 module.exports = function register(app, { q, auth, wrap, settings, canApprove }) {
+  async function hrManagers() { const r = (await q("SELECT name FROM users WHERE role IN ('hrmanager') AND active ORDER BY name")).rows; return r.length ? r.map(x => x.name).join(', ') : 'HR Manager'; }
   async function compute(u) {
     const t = todayPK(), T = [], mgrOnly = !canApprove(u);
+    const HRM = { name: await hrManagers(), kind: 'role', role: 'HR Manager' }, HR = { name: 'HR team', kind: 'role', role: 'HR' };
     const add = (group, item) => T.push({ group, needs_manager: false, overdue: false, ...item });
 
     // onboarding
     for (const r of (await q(`SELECT id, category, data->'personal'->>'name' name, data->>'submitted_at' sub, updated_at FROM staff WHERE status='Submitted' ORDER BY updated_at`)).rows) {
       const age = daysSince(r.sub || r.updated_at);
-      add('Onboarding', { title: `Approve onboarding form — ${r.name}`, detail: `${r.category === 'employee' ? 'Employee' : r.category === 'acca' ? 'ACCA Trainee' : 'CA Trainee'} · submitted ${age ? age + ' day(s) ago' : 'today'}`, link: '#review-' + r.id, needs_manager: true, overdue: age > 2, age });
+      add('Onboarding', { title: `Approve onboarding form — ${r.name}`, detail: `${r.category === 'employee' ? 'Employee' : r.category === 'acca' ? 'ACCA Trainee' : 'CA Trainee'} · submitted ${age ? age + ' day(s) ago' : 'today'}`, link: '#review-' + r.id, needs_manager: true, overdue: age > 2, age, owner: HRM });
     }
     for (const r of (await q(`SELECT id, data->'personal'->>'name' name, created_at, updated_at FROM staff WHERE status='Draft' AND updated_at < now() - interval '7 days' AND EXISTS (SELECT 1 FROM users WHERE staff_id=staff.id AND role='joiner' AND active)`)).rows)
-      add('Onboarding', { title: `Joiner has not submitted the form — ${r.name}`, detail: `No change for ${daysSince(r.updated_at)} days. Follow up with them.`, link: '#review-' + r.id, overdue: true, age: daysSince(r.updated_at) });
+      add('Onboarding', { title: `Joiner has not submitted the form — ${r.name}`, detail: `No change for ${daysSince(r.updated_at)} days. Follow up with them.`, link: '#review-' + r.id, overdue: true, age: daysSince(r.updated_at), owner: { name: r.name, kind: 'person', role: 'New joiner' } });
 
     // probation & confirmation
     const cases = (await q(`SELECT c.id, c.status, c.track, to_char(c.probation_end,'YYYY-MM-DD') pend, c.updated_at, c.form IS NOT NULL has_form, c.registration, s.category, s.data->'personal'->>'name' name,
-      ru.name reviewer, su.name signer, (SELECT count(*)::int FROM appraisals a WHERE a.case_id=c.id) apps
+      c.reviewer_id, c.signer_id, ru.name reviewer, su.name signer, (SELECT count(*)::int FROM appraisals a WHERE a.case_id=c.id) apps
       FROM probation_cases c JOIN staff s ON s.id=c.staff_id LEFT JOIN users ru ON ru.id=c.reviewer_id LEFT JOIN users su ON su.id=c.signer_id WHERE c.status NOT IN ('done','closed')`)).rows;
     for (const c of cases) {
       const late = daysBetween(c.pend, t), age = daysSince(c.updated_at);
-      if (c.status === 'hr') add('Probation & confirmation', { title: `Decide probation — ${c.name}`, detail: `Form ${c.track === 'trainee' ? 'and appraisal ' : ''}received from ${c.reviewer || 'reporting head'}. Probation ${late >= 0 ? 'ended ' + c.pend : 'ends ' + c.pend}.`, link: '#case-' + c.id, needs_manager: true, overdue: late > 0, age });
+      if (c.status === 'hr') add('Probation & confirmation', { title: `Decide probation — ${c.name}`, detail: `Form ${c.track === 'trainee' ? 'and appraisal ' : ''}received from ${c.reviewer || 'reporting head'}. Probation ${late >= 0 ? 'ended ' + c.pend : 'ends ' + c.pend}.`, link: '#case-' + c.id, needs_manager: true, overdue: late > 0, age, owner: HRM });
       if (c.status === 'review') {
         const what = c.track === 'trainee' ? (c.has_form ? 'assignment appraisal' : c.apps ? 'probation form' : 'probation form and assignment appraisal') : 'probation completion form';
-        add('Probation & confirmation', { title: `Waiting for ${what} — ${c.name}`, detail: `With ${c.reviewer || 'no reporting head set'} · probation ${late > 0 ? `ended ${late} day(s) ago` : late === 0 ? 'ends today' : `ends in ${-late} day(s)`}`, link: '#case-' + c.id, overdue: late > 0, reminder: true, age });
+        add('Probation & confirmation', { title: `Waiting for ${what} — ${c.name}`, detail: `With ${c.reviewer || 'no reporting head set'} · probation ${late > 0 ? `ended ${late} day(s) ago` : late === 0 ? 'ends today' : `ends in ${-late} day(s)`}`, link: '#case-' + c.id, overdue: late > 0, reminder: true, age, owner: c.reviewer ? { id: c.reviewer_id, name: c.reviewer, kind: 'person', role: 'Reporting head' } : HR });
       }
-      if (c.status === 'sign') add('Probation & confirmation', { title: `Confirmation letter not signed yet — ${c.name}`, detail: `Waiting for ${c.signer || 'the partner'} ${age ? `for ${age} day(s)` : 'since today'}`, link: '#case-' + c.id, overdue: age > 3, reminder: true, age });
-      if (c.status === 'pf') add('Probation & confirmation', { title: `PF consent not signed yet — ${c.name}`, detail: `Confirmed ${age ? age + ' day(s) ago' : 'today'}; PF deductions start once signed.`, link: '#case-' + c.id, overdue: age > 7, reminder: true, age });
+      if (c.status === 'sign') add('Probation & confirmation', { title: `Confirmation letter not signed yet — ${c.name}`, detail: `Waiting for ${c.signer || 'the partner'} ${age ? `for ${age} day(s)` : 'since today'}`, link: '#case-' + c.id, overdue: age > 3, reminder: true, age, owner: c.signer ? { id: c.signer_id, name: c.signer, kind: 'person', role: 'Partner' } : HRM });
+      if (c.status === 'pf') add('Probation & confirmation', { title: `PF consent not signed yet — ${c.name}`, detail: `Confirmed ${age ? age + ' day(s) ago' : 'today'}; PF deductions start once signed.`, link: '#case-' + c.id, overdue: age > 7, reminder: true, age, owner: { name: c.name, kind: 'person', role: 'Employee' } });
       if (c.status === 'registration') {
         const next = (c.registration?.steps || []).find(s => !s.done);
-        add('Probation & confirmation', { title: `${c.category === 'acca' ? 'ACCA' : 'ICAP'} registration — ${c.name}`, detail: `Next step: ${next?.title || '—'} · started ${age ? age + ' day(s) ago' : 'today'}`, link: '#case-' + c.id, overdue: age > 30, age });
+        add('Probation & confirmation', { title: `${c.category === 'acca' ? 'ACCA' : 'ICAP'} registration — ${c.name}`, detail: `Next step: ${next?.title || '—'} · started ${age ? age + ' day(s) ago' : 'today'}`, link: '#case-' + c.id, overdue: age > 30, age, owner: HR });
       }
     }
     for (const r of (await q(`SELECT s.id, s.data->'personal'->>'name' name FROM staff s WHERE s.status IN ('In progress','Completed') AND s.category IN ('employee','ca_trainee','acca')
       AND coalesce(s.data->>'confirmed_on','')='' AND coalesce(s.data->>'probation_cleared_on','')='' AND coalesce(s.data->>'manager_id','')=''
       AND NOT EXISTS (SELECT 1 FROM probation_cases c WHERE c.staff_id=s.id)`)).rows)
-      add('Probation & confirmation', { title: `No reporting head set — ${r.name}`, detail: 'Their probation form will have no one to fill it. Set the reporting head on their file.', link: '#edit-' + r.id, overdue: false });
+      add('Probation & confirmation', { title: `No reporting head set — ${r.name}`, detail: 'Their probation form will have no one to fill it. Set the reporting head on their file.', link: '#edit-' + r.id, overdue: false, owner: HR });
 
-    // leave, claims, attendance corrections
-    const lv = (await q(`SELECT count(*)::int n, coalesce(max(now()::date - created_at::date),0)::int oldest FROM leave_requests WHERE status='Pending'`)).rows[0];
-    if (lv.n) add('Leave & claims', { title: `${lv.n} leave request${lv.n > 1 ? 's' : ''} waiting for approval`, detail: lv.oldest ? `Oldest ${lv.oldest} day(s) old` : 'Sent today', link: '#leave', overdue: lv.oldest > 2, age: lv.oldest });
-    const cl = (await q(`SELECT count(*) FILTER (WHERE status='Manager approved')::int fin, count(*) FILTER (WHERE status='Submitted' AND created_at < now() - interval '3 days')::int stuck, coalesce(sum(amount) FILTER (WHERE status='Manager approved'),0)::float amt FROM reimbursements`)).rows[0];
-    if (cl.fin) add('Leave & claims', { title: `${cl.fin} reimbursement claim${cl.fin > 1 ? 's' : ''} for HR / Finance approval`, detail: `Rs ${Math.round(cl.amt).toLocaleString('en-PK')} in total`, link: '#claims', overdue: false });
-    if (cl.stuck) add('Leave & claims', { title: `${cl.stuck} claim${cl.stuck > 1 ? 's' : ''} not approved by managers for over 3 days`, detail: 'HR can approve them directly.', link: '#claims', overdue: true });
-    const ar = (await q(`SELECT count(*)::int n FROM attendance_requests WHERE status='Pending'`)).rows[0].n;
-    if (ar) add('Attendance', { title: `${ar} attendance correction${ar > 1 ? 's' : ''} waiting`, detail: 'Staff who could not mark attendance', link: '#attendance', overdue: false });
+    // leave, claims, attendance corrections — split by whoever has to act (the reporting manager, or HR when there is none)
+    const perOwner = async (sql) => (await q(sql)).rows;
+    const ownerOf = r => r.mid ? { id: r.mid, name: r.mname, kind: 'person', role: 'Manager' } : HR;
+    for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n, max(now()::date - lr.created_at::date)::int oldest
+      FROM leave_requests lr JOIN staff s ON s.id=lr.staff_id LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE lr.status='Pending' GROUP BY 1,2`))
+      add('Leave & claims', { title: `${r.n} leave request${r.n > 1 ? 's' : ''} to approve`, detail: r.oldest ? `Oldest ${r.oldest} day(s) old` : 'Sent today', link: '#leave', overdue: r.oldest > 2, reminder: !!r.mid, age: r.oldest, owner: ownerOf(r) });
+    for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n, max(now()::date - rb.created_at::date)::int oldest, sum(rb.amount)::float amt
+      FROM reimbursements rb JOIN staff s ON s.id=rb.staff_id LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE rb.status='Submitted' GROUP BY 1,2`))
+      add('Leave & claims', { title: `${r.n} reimbursement claim${r.n > 1 ? 's' : ''} for manager approval`, detail: `Rs ${Math.round(r.amt).toLocaleString('en-PK')} · ${r.oldest ? 'oldest ' + r.oldest + ' day(s)' : 'sent today'}${r.oldest > 3 ? ' — HR can approve directly' : ''}`, link: '#claims', overdue: r.oldest > 3, reminder: !!r.mid, age: r.oldest, owner: ownerOf(r) });
+    const cl = (await q(`SELECT count(*)::int fin, coalesce(sum(amount),0)::float amt FROM reimbursements WHERE status='Manager approved'`)).rows[0];
+    if (cl.fin) add('Leave & claims', { title: `${cl.fin} reimbursement claim${cl.fin > 1 ? 's' : ''} for HR / Finance approval`, detail: `Rs ${Math.round(cl.amt).toLocaleString('en-PK')} in total`, link: '#claims', overdue: false, owner: HR });
+    for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n FROM attendance_requests ar JOIN staff s ON s.id=ar.staff_id
+      LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE ar.status='Pending' GROUP BY 1,2`))
+      add('Attendance', { title: `${r.n} attendance correction${r.n > 1 ? 's' : ''} to approve`, detail: 'Staff who could not mark attendance', link: '#attendance', overdue: false, owner: ownerOf(r) });
     const S = await settings(), wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay());
     const hol = (await q('SELECT 1 FROM holidays WHERE date=$1', [t])).rows[0];
     if (!wk && !hol && nowTimePK() >= '10:30') {
       const nm = (await q(`SELECT count(*)::int n FROM staff s WHERE s.status IN ('In progress','Completed') AND coalesce(s.data->>'doj','')<=$1::text
         AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.staff_id=s.id AND a.date=$1::date)
         AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.staff_id=s.id AND l.status='Approved' AND $1::date BETWEEN l.from_date AND l.to_date)`, [t])).rows[0].n;
-      if (nm) add('Attendance', { title: `${nm} staff have not marked attendance today`, detail: 'Not on approved leave', link: '#attendance', overdue: false });
+      if (nm) add('Attendance', { title: `${nm} staff have not marked attendance today`, detail: 'Not on approved leave', link: '#attendance', overdue: false, owner: { name: `Staff (${nm})`, kind: 'role', role: 'Staff' } });
     }
 
     // payroll
     for (const r of (await q(`SELECT id, to_char(month,'YYYY-MM') m, status FROM pay_runs WHERE status IN ('pending','approved') ORDER BY month`)).rows)
-      add('Payroll', r.status === 'pending' ? { title: `Payroll ${r.m} waiting for approval`, detail: 'An admin (not the preparer) approves it.', link: '#payroll-' + r.id, needs_manager: true, overdue: false }
-        : { title: `Payroll ${r.m} approved — mark salaries paid`, detail: 'After the bank transfer', link: '#payroll-' + r.id, overdue: false });
+      add('Payroll', r.status === 'pending' ? { title: `Payroll ${r.m} waiting for approval`, detail: 'An admin (not the preparer) approves it.', link: '#payroll-' + r.id, needs_manager: true, overdue: false, owner: { name: 'Admin (not the preparer)', kind: 'role', role: 'Admin' } }
+        : { title: `Payroll ${r.m} approved — mark salaries paid`, detail: 'After the bank transfer', link: '#payroll-' + r.id, overdue: false, owner: HR });
     const day = +t.slice(8), month = t.slice(0, 7);
     if (day >= 20 && !(await q('SELECT 1 FROM pay_runs WHERE month=$1', [month + '-01'])).rows[0])
-      add('Payroll', { title: `Prepare payroll for ${month}`, detail: 'Copy absences from attendance first, then work it out.', link: '#payroll', overdue: day >= 26, reminder: true });
+      add('Payroll', { title: `Prepare payroll for ${month}`, detail: 'Copy absences from attendance first, then work it out.', link: '#payroll', overdue: day >= 26, reminder: true, owner: HR });
 
     const order = ['Onboarding', 'Probation & confirmation', 'Leave & claims', 'Attendance', 'Payroll'];
     T.sort((a, b) => (b.overdue - a.overdue) || (order.indexOf(a.group) - order.indexOf(b.group)) || ((b.age || 0) - (a.age || 0)));
     return T.map(x => ({ ...x, mine: !x.needs_manager || !mgrOnly }));
   }
 
+  async function tasksFor(u) {
+    const t = todayPK(), T = [], W = [];
+    const add = (arr, x) => arr.push({ overdue: false, ...x });
+    for (const c of (await q(`SELECT c.id, c.status, c.track, to_char(c.probation_end,'YYYY-MM-DD') pend, c.form IS NOT NULL has_form, c.updated_at, s.data->'personal'->>'name' name,
+      (SELECT count(*)::int FROM appraisals a WHERE a.case_id=c.id) apps FROM probation_cases c JOIN staff s ON s.id=c.staff_id
+      WHERE (c.status='review' AND (c.reviewer_id=$1 OR NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int=$1)) OR (c.status='sign' AND c.signer_id=$1)`, [u.id])).rows) {
+      const late = daysBetween(c.pend, t);
+      if (c.status === 'sign') add(T, { group: 'Probation & confirmation', title: `Sign confirmation letter — ${c.name}`, detail: `Waiting ${daysSince(c.updated_at) ? daysSince(c.updated_at) + ' day(s)' : 'since today'}`, link: '#case-' + c.id, overdue: daysSince(c.updated_at) > 3 });
+      else add(T, { group: 'Probation & confirmation', title: `${c.track === 'trainee' ? (c.has_form ? 'Assignment appraisal' : 'Probation form & assignment appraisal') : 'Probation completion form'} — ${c.name}`,
+        detail: `Probation ${late > 0 ? `ended ${late} day(s) ago` : late === 0 ? 'ends today' : `ends in ${-late} day(s)`}`, link: '#case-' + c.id, overdue: late > 0 });
+    }
+    const team = (await q("SELECT id FROM staff WHERE NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$1", [u.id])).rows.map(r => r.id);
+    if (team.length) {
+      const lv = (await q(`SELECT count(*)::int n, coalesce(max(now()::date - created_at::date),0)::int oldest FROM leave_requests WHERE status='Pending' AND staff_id = ANY($1)`, [team])).rows[0];
+      if (lv.n) add(T, { group: 'Team approvals', title: `${lv.n} leave request${lv.n > 1 ? 's' : ''} to approve`, detail: lv.oldest ? `Oldest ${lv.oldest} day(s) old` : 'Sent today', link: '#approvals', overdue: lv.oldest > 2 });
+      const cl = (await q(`SELECT count(*)::int n, coalesce(sum(amount),0)::float amt, coalesce(max(now()::date - created_at::date),0)::int oldest FROM reimbursements WHERE status='Submitted' AND staff_id = ANY($1)`, [team])).rows[0];
+      if (cl.n) add(T, { group: 'Team approvals', title: `${cl.n} claim${cl.n > 1 ? 's' : ''} to approve`, detail: `Rs ${Math.round(cl.amt).toLocaleString('en-PK')}`, link: '#approvals', overdue: cl.oldest > 3 });
+      const ar = (await q(`SELECT count(*)::int n FROM attendance_requests WHERE status='Pending' AND staff_id = ANY($1)`, [team])).rows[0].n;
+      if (ar) add(T, { group: 'Team approvals', title: `${ar} attendance correction${ar > 1 ? 's' : ''} to approve`, detail: 'Team members who could not mark attendance', link: '#teamatt', overdue: false });
+    }
+    if (u.staff_id) {
+      const me = (await q('SELECT status, category, data FROM staff WHERE id=$1', [u.staff_id])).rows[0];
+      const pf = (await q("SELECT id, updated_at FROM probation_cases WHERE staff_id=$1 AND status='pf'", [u.staff_id])).rows[0];
+      if (pf) add(T, { group: 'For you', title: 'Sign your provident fund consent form', detail: 'You have been confirmed. PF starts once you sign.', link: '#pfc-' + pf.id, overdue: daysSince(pf.updated_at) > 7 });
+      if (me?.status === 'Draft' && me.data.review?.action === 'return') add(T, { group: 'For you', title: 'Your onboarding form was returned for changes', detail: me.data.review.comment, link: '#my', overdue: true });
+      else if (me?.status === 'Draft' && u.role === 'joiner') add(T, { group: 'For you', title: 'Complete and submit your onboarding form', detail: 'The HR Manager approves it and issues your GT code.', link: '#my' });
+      if (['In progress', 'Completed'].includes(me?.status)) {
+        const unread = (await q(`SELECT count(*)::int n FROM study_docs d WHERE d.active AND $1 = ANY(d.audience) AND NOT EXISTS (SELECT 1 FROM study_reads r WHERE r.doc_id=d.id AND r.staff_id=$2)`, [me.category, u.staff_id])).rows[0].n;
+        if (unread) add(T, { group: 'For you', title: `${unread} study pack item${unread > 1 ? 's' : ''} to read`, detail: 'Guides and policies from HR', link: '#study' });
+        const S = await settings(), A = S.attendance || {};
+        const wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay()), hol = (await q('SELECT 1 FROM holidays WHERE date=$1', [t])).rows[0];
+        const onLeave = (await q("SELECT 1 FROM leave_requests WHERE staff_id=$1 AND status='Approved' AND $2::date BETWEEN from_date AND to_date", [u.staff_id, t])).rows[0];
+        const marked = (await q('SELECT 1 FROM attendance WHERE staff_id=$1 AND date=$2', [u.staff_id, t])).rows[0];
+        if (!wk && !hol && !onLeave && !marked && nowTimePK() >= (A.start_time || '09:00')) add(T, { group: 'For you', title: 'Mark your attendance for today', detail: 'Check in from the office or your client site', link: '#attend', overdue: nowTimePK() > '10:30' });
+      }
+      // waiting on others
+      for (const r of (await q(`SELECT lr.id, lt.name, to_char(lr.from_date,'YYYY-MM-DD') f, lr.created_at, mu.name mname FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.type_id JOIN staff s ON s.id=lr.staff_id
+        LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE lr.staff_id=$1 AND lr.status='Pending'`, [u.staff_id])).rows)
+        add(W, { title: `${r.name} from ${r.f}`, detail: `With ${r.mname || 'HR'} for ${daysSince(r.created_at) ? daysSince(r.created_at) + ' day(s)' : 'less than a day'}`, link: '#myleave', with: r.mname || 'HR' });
+      for (const r of (await q(`SELECT rb.category, rb.amount::float amount, rb.status, rb.created_at, mu.name mname FROM reimbursements rb JOIN staff s ON s.id=rb.staff_id
+        LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE rb.staff_id=$1 AND rb.status IN ('Submitted','Manager approved','Approved')`, [u.staff_id])).rows)
+        add(W, { title: `Claim: ${r.category} · Rs ${Math.round(r.amount).toLocaleString('en-PK')}`, detail: r.status === 'Approved' ? 'Approved — paid with the next payroll' : `With ${r.status === 'Submitted' ? (r.mname || 'HR') : 'HR / Finance'}`, link: '#myclaims', with: r.status === 'Approved' ? 'Payroll' : r.status === 'Submitted' ? (r.mname || 'HR') : 'HR / Finance' });
+      for (const r of (await q(`SELECT to_char(date,'YYYY-MM-DD') d FROM attendance_requests WHERE staff_id=$1 AND status='Pending'`, [u.staff_id])).rows)
+        add(W, { title: `Attendance correction for ${r.d}`, detail: 'With your manager / HR', link: '#attend', with: 'Manager / HR' });
+      const pc = (await q(`SELECT c.status, ru.name r, su.name sname FROM probation_cases c LEFT JOIN users ru ON ru.id=c.reviewer_id LEFT JOIN users su ON su.id=c.signer_id WHERE c.staff_id=$1 AND c.status IN ('review','hr','sign','registration')`, [u.staff_id])).rows[0];
+      if (pc) add(W, { title: 'Your probation review', detail: pc.status === 'review' ? `With ${pc.r || 'your reporting head'}` : pc.status === 'hr' ? 'With the HR Manager' : pc.status === 'sign' ? `Letter with ${pc.sname || 'the partner'} to sign` : 'Registration in progress with HR', link: '#home', with: pc.status === 'review' ? pc.r : pc.status === 'sign' ? pc.sname : 'HR' });
+      if (me?.status === 'Submitted') add(W, { title: 'Your onboarding form', detail: 'With the HR Manager for approval', link: '#my', with: 'HR Manager' });
+    }
+    return { tasks: T.sort((a, b) => b.overdue - a.overdue), waiting: W };
+  }
+  app.get('/api/tasks/mine', auth(), wrap(async (req, res) => res.json(await tasksFor(req.user))));
+  app.get('/api/tasks/user/:id', auth('hr'), wrap(async (req, res) => {
+    const u = (await q('SELECT * FROM users WHERE id=$1', [req.params.id])).rows[0];
+    if (!u) return res.json({ tasks: [], waiting: [] });
+    res.json(await tasksFor(u));
+  }));
   app.get('/api/tasks', auth('hr'), wrap(async (req, res) => {
     const tasks = await compute(req.user);
     const seen = (await q('SELECT notif_seen_at FROM users WHERE id=$1', [req.user.id])).rows[0]?.notif_seen_at;

@@ -112,7 +112,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
   }));
   app.get('/api/lifecycle/my', auth(), wrap(async (req, res) => {
     const u = req.user;
-    const tasks = (await q(listQ + ` WHERE (c.status='review' AND (c.reviewer_id=$1 OR (s.data->>'manager_id')::int=$1)) OR (c.status='sign' AND c.signer_id=$1) ORDER BY c.probation_end`, [u.id])).rows
+    const tasks = (await q(listQ + ` WHERE (c.status='review' AND (c.reviewer_id=$1 OR NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int=$1)) OR (c.status='sign' AND c.signer_id=$1) ORDER BY c.probation_end`, [u.id])).rows
       .map(r => ({ ...r, status_label: STATUS[r.status], task: r.status === 'sign' ? 'Sign confirmation letter' : r.track === 'trainee' ? (r.has_form ? 'Add assignment appraisal' : 'Probation form & assignment appraisal') : 'Probation completion form' }));
     const mine = u.staff_id ? (await q(listQ + ' WHERE c.staff_id=$1 ORDER BY c.created_at DESC LIMIT 1', [u.staff_id])).rows[0] : null;
     res.json({ tasks, mine: mine ? { id: mine.id, status: mine.status, status_label: STATUS[mine.status], track: mine.track, probation_end: mine.probation_end } : null });

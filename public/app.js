@@ -136,20 +136,22 @@ function navItems() {
   if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
   const n = [['', [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
   if (STUDY) n[0][1].splice(2, 0, ['study', 'Study pack']);
-  if (LIFE.tasks.length || r === 'manager') n[0][1].splice(2, 0, ['reviews', `Reviews & signing${LIFE.tasks.length ? ' (' + LIFE.tasks.length + ')' : ''}`]);
-  if (!ME.staff_id) return [['', [['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])]]];
+  n[0][1].splice(1, 0, ['mytasks', 'My tasks']);
+  if (LIFE.tasks.length || r === 'manager') n[0][1].splice(3, 0, ['reviews', 'Reviews & signing']);
+  if (!ME.staff_id) return [['', [['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])]]];
   if (r === 'manager') n[0][1].splice(2, 0, ['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
   return n;
 }
 const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks'];
-const EMP_ROUTES = ['reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
+const EMP_ROUTES = ['mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
   const groups = navItems();
   root.innerHTML = `<div class="mhead"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}</div><div><button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="mout">Sign out</button></div></div><div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
-  ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}${k === 'tasks' ? ' bell' : ''}">${k === 'tasks' ? '🔔 ' : ''}${t}${k === 'tasks' ? '<b class="tcount" hidden></b>' : ''}</a>`).join('')}`).join('')}
+  ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}${k === 'tasks' ? ' bell' : ''}">${k === 'tasks' ? '🔔 ' : ''}${t}${k === 'tasks' ? '<b class="tcount" hidden></b>' : ''}${k === 'mytasks' ? '<b class="tcount mcount" hidden></b>' : ''}</a>`).join('')}`).join('')}
   <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
   $$('.inst-btn').forEach(b => b.onclick = installApp);
   if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity; $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
+  if (PORTAL !== 'admin') { paintMyCount(); startMyPolling(); }
   $('#mout').onclick = () => $('#out').click();
   $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
@@ -159,12 +161,12 @@ async function render() {
   if (!ME) return vLogin();
   if (PORTAL === 'admin' && !isHR()) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>HR Admin Portal</div></div><div class="form"><h2>This portal is for HR staff</h2><p class="muted">Your account uses the Employee Portal.</p><a class="btn" href="/">Go to the Employee Portal</a></div></div>`; return; }
   if (PORTAL === 'emp' && isHR() && !ME.staff_id) { root.innerHTML = `<div class="login"><div class="side"><div class="mark"><i></i>Employee Portal</div></div><div class="form"><h2>Your account is an HR administrator account</h2><p class="muted">It isn't linked to a staff record, so there's nothing to show here.</p><a class="btn" href="/admin">Go to the HR Admin Portal</a></div></div>`; return; }
-  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'reviews' : 'home');
+  const h = location.hash.slice(1) || (PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'mytasks' : 'home');
   let [k, id] = h.split('-');
-  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'reviews' : 'home';
+  if (!(PORTAL === 'admin' ? ADMIN_ROUTES : EMP_ROUTES).includes(k)) k = PORTAL === 'admin' ? 'dash' : ME.role === 'joiner' ? 'my' : !ME.staff_id ? 'mytasks' : 'home';
   if (ME.role === 'joiner' && k !== 'my' && k !== 'card') k = 'my';
   const routes = { dash: vDash, new: () => startWiz(null), staff: id ? () => vProfile(+id) : vStaff, edit: () => startWiz(+id), leave: vLeaveHR, payroll: id ? () => vRun(+id) : vPayroll,
-    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
+    claims: vClaimsHR, settings: vSettings, slips: () => vSlips(+id), attendance: vAttendHR, teamatt: vAttendHR, attstaff: () => vAttStaff(id), clients: vClients, attend: vMyAttend, onboard: vOnboardQueue, review: () => vReview(+id), studypack: vStudyAdmin, study: vStudy, tasks: vTasks, mytasks: vMyTasks, confirm: vConfirm, reviews: vReviews, case: () => vCase(+id), letter: () => vLetter(+id), pfc: () => vPfConsent(+id), pstaff: () => vPStaff(+id), taxst: () => vTaxStatement(id), approvals: vApprovals, home: vHome, team: vStaff, card: () => vCard(+id || ME.staff_id), me: () => vProfile(ME.staff_id, true), myleave: vMyLeave, myclaims: vMyClaims, payslips: vMyPayslips, slip: () => vSlip(+id), my: vMy };
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
@@ -531,7 +533,30 @@ const rateInputs = (name, criteria) => `<table class="rate"><thead><tr><th></th>
   ${criteria.map((k, i) => `<tr><td>${esc(k)}</td>${[5, 4, 3, 2, 1].map(v => `<td><input type="radio" name="${name}${i}" value="${v}" required aria-label="${esc(k)}: ${RATE[v]}"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const rateView = r => `<table><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num"><b>${v}</b>/5 <span class="small muted">${RATE[v] || ''}</span></td></tr>`).join('')}</tbody></table>`;
 let LIFE = { tasks: [], mine: null };
-async function loadLife() { try { LIFE = await api('GET', '/api/lifecycle/my'); } catch { LIFE = { tasks: [], mine: null }; } }
+async function loadLife() { try { LIFE = await api('GET', '/api/lifecycle/my'); } catch { LIFE = { tasks: [], mine: null }; } await loadMyTasks(); }
+let MYT = { tasks: [], waiting: [] }, myTimer = null;
+async function loadMyTasks() { try { MYT = await api('GET', '/api/tasks/mine'); } catch { MYT = { tasks: [], waiting: [] }; } paintMyCount(); }
+function paintMyCount() {
+  if (PORTAL === 'admin') return;
+  const n = MYT.tasks.length, over = MYT.tasks.some(t => t.overdue);
+  $$('.mcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', over); });
+  document.title = (n ? `(${n}) ` : '') + 'Employee Portal';
+}
+function startMyPolling() { if (myTimer || PORTAL === 'admin' || !ME) return; myTimer = setInterval(loadMyTasks, 60000); }
+// one list renderer shared by My tasks, the profile cards and HR's view of a person
+function myTaskHtml(d, opts = {}) {
+  const groups = [...new Set(d.tasks.map(t => t.group))];
+  const tasks = groups.map(g => `${opts.compact ? `<div class="sec">${esc(g)}</div>` : `<h2 style="margin:18px 0 8px">${esc(g)}</h2>`}<div class="${opts.compact ? '' : 'card '}tasklist">${d.tasks.filter(t => t.group === g).map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${opts.nolink ? '#' : t.link}"${opts.nolink ? ' data-nolink' : ''}><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div><div class="tags">${t.overdue ? '<span class="pill bad">Overdue</span>' : ''}${opts.nolink ? '' : '<span class="go">›</span>'}</div></a>`).join('')}</div>`).join('')
+    || `<p class="muted">${opts.who ? esc(opts.who) + ' has nothing pending.' : 'Nothing pending. All caught up.'}</p>`;
+  const wait = d.waiting.length ? `${opts.compact ? '<div class="sec">Waiting on others</div>' : '<h2 style="margin:22px 0 8px">Waiting on others</h2>'}<div class="${opts.compact ? '' : 'card '}tasklist">${d.waiting.map(w => `<a class="task" href="${opts.nolink ? '#' : w.link}"${opts.nolink ? ' data-nolink' : ''}><div><b>${esc(w.title)}</b><div class="small muted">${esc(w.detail || '')}</div></div><div class="tags">${w.with ? `<span class="pill soft">With: ${esc(w.with)}</span>` : ''}</div></a>`).join('')}</div>` : '';
+  return tasks + wait;
+}
+async function vMyTasks() {
+  loading('mytasks');
+  await loadLife();
+  shell(`<div class="head"><div><h1>My tasks</h1><p class="muted">Everything waiting for you to act on, and where your own requests are. Shown here only, no emails are sent.</p></div></div>${myTaskHtml(MYT)}`, 'mytasks');
+  paintMyCount();
+}
 
 function letterHtml(c) {
   const L = c.letter, t = L.to, pf = L.pf || {};
@@ -675,14 +700,22 @@ async function vTasks() {
   loading('tasks');
   const d = await api('GET', '/api/tasks');
   const groups = [...new Set(d.tasks.map(t => t.group))];
-  const body = taskTab === 'tasks'
+  const withChip = t => t.owner ? `<span class="pill soft" title="${esc(t.owner.role || '')}">With: ${esc(t.owner.name)}</span>` : '';
+  const owners = [...new Map(d.tasks.filter(t => t.owner).map(t => [t.owner.name, t.owner])).values()]
+    .map(o => ({ ...o, list: d.tasks.filter(t => t.owner?.name === o.name) })).sort((a, b) => (b.kind === 'person') - (a.kind === 'person') || b.list.filter(t => t.overdue).length - a.list.filter(t => t.overdue).length || b.list.length - a.list.length);
+  const body = taskTab === 'who'
+    ? (owners.length ? `<div class="card"><table class="t"><thead><tr><th>With</th><th>Role</th><th class="right">Pending</th><th class="right">Overdue</th></tr></thead><tbody>${owners.map((o, i) => `<tr class="click" data-own="${i}"><td><b>${esc(o.name)}</b></td><td class="muted">${esc(o.role || '')}</td><td class="right">${o.list.length}</td><td class="right">${o.list.filter(t => t.overdue).length ? `<span class="pill bad">${o.list.filter(t => t.overdue).length}</span>` : '<span class="muted">0</span>'}</td></tr>`).join('')}</tbody></table></div>
+      ${owners.map(o => `<h2 style="margin:18px 0 8px">${esc(o.name)} <span class="small muted">· ${esc(o.role || '')}</span></h2><div class="card tasklist">${o.list.map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.group)} · ${esc(t.detail || '')}</div></div><div class="tags">${t.overdue ? '<span class="pill bad">Overdue</span>' : ''}<span class="go">›</span></div></a>`).join('')}</div>`).join('')}`
+      : '<div class="card"><p class="muted">Nothing pending with anyone.</p></div>')
+    : taskTab === 'tasks'
     ? (groups.map(g => `<h2 style="margin:18px 0 8px">${esc(g)}</h2><div class="card tasklist">${d.tasks.filter(t => t.group === g).map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div>
-       <div class="tags">${t.overdue ? `<span class="pill bad">${t.reminder ? 'Reminder · overdue' : 'Overdue'}</span>` : t.reminder ? '<span class="pill warn">Follow up</span>' : ''}${t.needs_manager ? `<span class="pill">${canApprove() ? 'Your approval' : 'Needs HR Manager'}</span>` : ''}<span class="go">›</span></div></a>`).join('')}</div>`).join('')
+       <div class="tags">${t.overdue ? `<span class="pill bad">${t.reminder ? 'Reminder · overdue' : 'Overdue'}</span>` : t.reminder ? '<span class="pill warn">Follow up</span>' : ''}${withChip(t)}${t.needs_manager ? `<span class="pill">${canApprove() ? 'Your approval' : 'Needs HR Manager'}</span>` : ''}<span class="go">›</span></div></a>`).join('')}</div>`).join('')
        || '<div class="card"><p class="muted">Nothing pending. All caught up.</p></div>')
     : `<div class="card tasklist">${d.activity.map(a => `<a class="task ${a.new ? 'new' : ''}" href="${actLink(a)}"><div><b>${esc(a.user_name || 'System')}</b> — ${esc(a.action)}${a.detail ? `<div class="small muted">${esc(a.detail)}</div>` : ''}</div><div class="tags"><span class="small muted nowrap">${fmtT(a.at)}</span>${a.new ? '<span class="pill">New</span>' : ''}</div></a>`).join('') || '<p class="muted">No activity in the last 30 days.</p>'}</div>`;
-  shell(`<div class="head"><div><h1>Pending tasks</h1><p class="muted">Everything waiting for HR. Shown here only, no emails are sent. ${d.counts.overdue ? `<b style="color:var(--bad)">${d.counts.overdue} overdue.</b>` : ''}</p></div></div>
-  <div class="tabs" style="margin-bottom:6px;max-width:460px"><button class="${taskTab === 'tasks' ? 'on' : ''}" data-tt="tasks">Pending tasks (${d.counts.tasks})</button><button class="${taskTab === 'act' ? 'on' : ''}" data-tt="act">Recent activity${d.counts.new_activity ? ` (${d.counts.new_activity} new)` : ''}</button></div>${body}`, 'tasks');
+  shell(`<div class="head"><div><h1>Pending tasks</h1><p class="muted">Everything pending across the firm and who it is with. Shown here only, no emails are sent. ${d.counts.overdue ? `<b style="color:var(--bad)">${d.counts.overdue} overdue.</b>` : ''}</p></div></div>
+  <div class="tabs" style="margin-bottom:6px;max-width:620px"><button class="${taskTab === 'tasks' ? 'on' : ''}" data-tt="tasks">Pending tasks (${d.counts.tasks})</button><button class="${taskTab === 'who' ? 'on' : ''}" data-tt="who">By person</button><button class="${taskTab === 'act' ? 'on' : ''}" data-tt="act">Recent activity${d.counts.new_activity ? ` (${d.counts.new_activity} new)` : ''}</button></div>${body}`, 'tasks');
   $$('[data-tt]').forEach(b => b.onclick = () => { taskTab = b.dataset.tt; vTasks(); });
+  $$('[data-own]').forEach(tr => tr.onclick = () => $$('main h2')[+tr.dataset.own]?.scrollIntoView({ behavior: 'smooth' }));
   if (taskTab === 'act' && d.counts.new_activity) { await api('POST', '/api/tasks/seen'); refreshTaskCount(); }
 }
 
@@ -702,7 +735,7 @@ async function vHome() {
   ${LIFE.mine && ['review', 'hr', 'sign'].includes(LIFE.mine.status) ? `<div class="card banner soft">Your probation review is in progress (${esc(LIFE.mine.status_label)}).</div>` : ''}
   ${LIFE.mine?.status === 'registration' ? `<div class="card banner soft">Probation cleared — your ${esc(catName(ME_CAT))} registration is in progress.</div>` : ''}
   ${LIFE.mine?.track === 'employee' && ['pf', 'done'].includes(LIFE.mine.status) ? `<p><a href="#letter-${LIFE.mine.id}">View my confirmation letter</a></p>` : ''}
-  ${LIFE.tasks.length ? `<a class="card banner" href="#reviews"><b>${LIFE.tasks.length} review${LIFE.tasks.length > 1 ? 's' : ''} waiting for you</b> — probation forms, appraisals or letters to sign ›</a>` : ''}
+  ${MYT.tasks.length ? `<a class="card banner" href="#mytasks"><b>${MYT.tasks.length} task${MYT.tasks.length > 1 ? 's' : ''} waiting for you</b>${MYT.tasks.some(t => t.overdue) ? ' — some are overdue' : ''}: ${esc(MYT.tasks.slice(0, 2).map(t => t.title).join('; '))}${MYT.tasks.length > 2 ? '…' : ''} ›</a>` : ''}
   ${d ? `<a class="card kpi" href="#approvals" style="display:block;margin-bottom:14px;border-color:var(--p2)"><b>${d.teamLeave + d.teamClaims}</b><span class="muted small">Requests waiting for your approval · ${d.teamLeave} leave, ${d.teamClaims} claims</span></a>` : ''}
   <h2 style="margin-bottom:10px">Leave balance</h2><div class="bal">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">of ${b.entitlement} days</div></div>`).join('')}</div>
   <div class="grid g3" style="margin-top:14px">
@@ -767,6 +800,9 @@ async function vProfile(id, self) {
   let users = [];
   if (adminUI()) users = await api('GET', '/api/users');
   const mgr = users.find(u => u.id === +r.manager_id);
+  let pend = null;
+  if (self) { await loadMyTasks(); pend = MYT; } else if (adminUI() && r.login) pend = await api('GET', '/api/tasks/user/' + r.login.id).catch(() => null);
+  const pendCard = pend ? `<div class="card"><h2>${self ? 'My pending tasks' : `Pending with ${esc((p.name || 'this person').split(' ')[0])}`} ${pend.tasks.length ? `<span class="pill ${pend.tasks.some(t => t.overdue) ? 'bad' : 'warn'}">${pend.tasks.length}</span>` : ''}</h2>${myTaskHtml(pend, { compact: true, nolink: !self, who: p.name })}</div>` : '';
   const fileLinks = k => r.files.filter(f => f.kind === k).map(f => `<a href="/api/files/${f.id}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(' ') || '<span class="muted">—</span>';
   shell(`<div class="head"><div><p class="muted small">${self ? 'My profile' : 'Staff › Profile'}</p><h1>${esc(p.name || 'Unnamed joiner')}</h1></div>
   ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn ghost" href="#card-${r.id}">Record card</a><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : r.status === 'Submitted' ? 'Review & complete' : 'Continue onboarding'}</a></div>` : `<div class="acts"><a class="btn ghost" href="#card-${r.id}">My staff record card</a></div>`}</div>
@@ -776,7 +812,7 @@ async function vProfile(id, self) {
    <p class="small">Login: ${r.login ? `${esc(r.login.email)} · ${ROLES[r.login.role]}` : '<span class="muted">none</span>'}</p>
    ${adminUI() ? `<p class="small">Reporting manager: ${mgr ? esc(mgr.name) : '<span class="muted">not set</span>'}</p>` : ''}
    <h3 style="margin-top:16px">Checklist</h3>${cl.map(([t, d]) => `<div class="small" style="padding:4px 0">${d ? '✓' : '○'} <span class="${d ? '' : 'muted'}">${esc(t)}</span></div>`).join('')}</div>
-  <div><div class="card"><h2>Personal & contact</h2><dl>
+  <div>${pendCard}<div class="card"><h2>Personal & contact</h2><dl>
    <dt>Father's name</dt><dd>${esc(p.father || '—')}</dd><dt>Date of birth</dt><dd>${esc(p.dob || '—')}</dd><dt>CNIC</dt><dd>${esc(p.cnic || '—')}</dd><dt>Gender</dt><dd>${esc(p.gender || '—')}</dd>
    <dt>Mobile</dt><dd>${esc(p.mobile || '—')}</dd><dt>Personal email</dt><dd>${esc(p.email || '—')}</dd><dt>Address</dt><dd>${esc(p.address || '—')}</dd>
    <dt>Next of kin</dt><dd>${esc(r.nok?.name || '—')} ${r.nok?.relation ? '(' + esc(r.nok.relation) + ')' : ''} ${esc(r.nok?.mobile || '')}</dd></dl></div>
@@ -790,6 +826,7 @@ async function vProfile(id, self) {
   <div class="card"><h2>Documents on file</h2><dl>${formsFor(r.category).map(k => `<dt>${FORMS[k]}</dt><dd>${r.files.some(f => f.kind === 'form_' + k) ? fileLinks('form_' + k) : get(r, 'forms.' + k + '.r') ? 'Received (paper)' : '<span class="muted">Pending</span>'}</dd>`).join('')}
    ${Object.entries(DOCS).map(([k, t]) => `<dt>${t}</dt><dd>${fileLinks(k)}</dd>`).join('')}</dl></div>
   ${adminUI() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
+  $$('[data-nolink]').forEach(a => a.onclick = e => e.preventDefault());
   if (!adminUI()) return;
   if ($('#del')) $('#del').onclick = () => ask(`Delete the entire file of ${p.name || 'this person'}, including documents, leave, claims and payslips? This cannot be undone.`, async () => { await api('DELETE', '/api/staff/' + r.id); toast('Record deleted'); location.hash = '#staff'; }, 'Delete');
   $('#left').onclick = () => {
