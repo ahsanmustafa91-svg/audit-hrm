@@ -130,31 +130,95 @@ function forceChange() {
 }
 
 /* ================= shell & routing ================= */
+// line icons (stroke = currentColor)
+const IC = {
+  dash: '<rect x="3" y="3" width="7" height="8" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="15" width="7" height="6" rx="2"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/>',
+  check: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  plus: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 12.5-4.3"/><path d="M19 14v6M16 17h6"/>',
+  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',
+  badge: '<circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  brief: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+  cal: '<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 3v3M16 3v3M3 10h18"/>',
+  wallet: '<path d="M3 7a2 2 0 0 1 2-2h12v4"/><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M16 14h2"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  team: '<circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.3"/><circle cx="19" cy="10" r="2.3"/><path d="M7 20a5 5 0 0 1 10 0"/><path d="M1.5 19a4 4 0 0 1 4.5-4M22.5 19a4 4 0 0 0-4.5-4"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
+  grid: '<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  arrow: '<path d="M7 17 17 7M9 7h8v8"/>',
+  form: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  dl: '<path d="M12 4v11m-4-4 4 4 4-4"/><path d="M5 20h14"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
+const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
+  attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form' };
+// initials avatar, tinted from the firm purples
+const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
+function avatar(name, cls = '', photo) {
+  const n = (name || '?').trim(), ini = n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
+  const bg = AVT[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVT.length];
+  return `<span class="av ${cls}" style="background:${bg}">${photo ? `<img src="${photo}" alt="">` : esc(ini)}</span>`;
+}
 function navItems() {
   const r = ME.role;
-  if (PORTAL === 'admin') return [['HR', [['tasks', 'Pending tasks'], ['dash', 'Dashboard'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['new', 'New entrant'], ['staff', 'Staff'], ['studypack', 'Study pack'], ['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['claims', 'Reimbursements'], ['settings', 'Settings']]]];
-  if (r === 'joiner') return [['', [['my', 'My onboarding']]]];
-  const n = [['', [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips'], ['me', 'Profile']]]];
-  if (STUDY) n[0][1].splice(2, 0, ['study', 'Study pack']);
-  n[0][1].splice(1, 0, ['mytasks', 'My tasks']);
-  if (LIFE.tasks.length || r === 'manager') n[0][1].splice(3, 0, ['reviews', 'Reviews & signing']);
-  if (!ME.staff_id) return [['', [['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])]]];
-  if (r === 'manager') n[0][1].splice(2, 0, ['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
-  return n;
+  if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
+    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['studypack', 'Study pack']] },
+    { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
+    { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['claims', 'Reimbursements']] },
+    ['settings', 'Settings']];
+  if (r === 'joiner') return [['my', 'My onboarding']];
+  if (!ME.staff_id) return [['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...(r === 'manager' ? [['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']] : [])];
+  const main = [['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['myclaims', 'Claims'], ['payslips', 'Payslips']];
+  const more = [];
+  if (r === 'manager') more.push(['approvals', 'Approvals'], ['teamatt', 'Team attendance'], ['team', 'My team']);
+  if (LIFE.tasks.length || r === 'manager') more.push(['reviews', 'Reviews & signing']);
+  if (STUDY) more.push(['study', 'Study pack']);
+  more.push(['me', 'My profile']);
+  return [...main, { k: 'more', t: r === 'manager' ? 'Team' : 'More', i: r === 'manager' ? 'team' : 'grid', items: more }];
 }
+const flatNav = () => navItems().flatMap(x => Array.isArray(x) ? [x] : x.items);
+// keep routes that live "inside" a section highlighted on that section
+const NAVALIAS = { edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
 const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks'];
 const EMP_ROUTES = ['mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
-  const groups = navItems();
-  root.innerHTML = `<div class="mhead"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}</div><div><button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="mout">Sign out</button></div></div><div class="shell"><nav class="rail"><div class="mark"><i></i>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></div>
-  ${groups.map(([g, items]) => `${g ? `<div class="grp">${g}</div>` : ''}${items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}${k === 'tasks' ? ' bell' : ''}">${k === 'tasks' ? '🔔 ' : ''}${t}${k === 'tasks' ? '<b class="tcount" hidden></b>' : ''}${k === 'mytasks' ? '<b class="tcount mcount" hidden></b>' : ''}</a>`).join('')}`).join('')}
-  <div class="who"><span>${esc(ME.name)} · ${ROLES[ME.role]}</span><br>${PORTAL === 'admin' && ME.staff_id ? '<a class="sw" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="sw" href="/admin">HR Admin Portal</a>' : ''}<button class="inst-btn" ${installable() ? '' : 'hidden'}>Install app</button><button id="chpw">Change password</button><button id="out">Sign out</button></div></nav><main>${inner}</main></div>`;
+  cur = NAVALIAS[cur] && !flatNav().some(([k]) => k === cur) ? NAVALIAS[cur] : cur;
+  const nav = navItems(), countKey = PORTAL === 'admin' ? 'tasks' : 'mytasks', cnt = PORTAL === 'admin' ? 'tcount' : 'tcount mcount';
+  const link = ([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}<span class="lbl">${t}</span>${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`;
+  const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
+  const tabKeys = PORTAL === 'admin' ? [['dash', 'Home'], ['tasks', 'Tasks'], ['staff', 'Staff'], ['attendance', 'Attendance']]
+    : ME.role === 'joiner' ? [] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
+  const tabbar = tabKeys.length ? `<nav class="tabbar" aria-label="Main">${tabKeys.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`).join('')}<button id="msheet" type="button">${icon('grid')}Menu</button></nav>` : '';
+  root.innerHTML = `<div class="shell"><header class="top"><a class="mark" href="#" style="text-decoration:none"><i></i><span>${esc(S.firmName || 'Audit Firm')}<small>${PORTAL === 'admin' ? 'HR Admin' : 'Employee Portal'}</small></span></a>
+   <nav class="pills" aria-label="Main">${pills}</nav>
+   <div class="tright">${ME.role === 'joiner' ? '' : `<a class="icbtn" href="#${countKey}" title="${PORTAL === 'admin' ? 'Pending tasks' : 'My tasks'}">${icon('bell')}<b class="${cnt}" hidden></b></a>`}
+    <details class="acct dd"><summary aria-label="Account">${avatar(ME.name)}</summary><div class="menu"><div class="who-h"><b>${esc(ME.name)}</b>${ROLES[ME.role]}</div><hr>
+     ${PORTAL === 'emp' && ME.staff_id ? `<a href="#me">${icon('user')}My profile</a>` : ''}
+     ${PORTAL === 'admin' && ME.staff_id ? `<a href="/">${icon('home')}My employee portal</a>` : ''}${PORTAL === 'emp' && isHR() ? `<a href="/admin">${icon('dash')}HR Admin Portal</a>` : ''}
+     <button class="inst-btn" type="button" ${installable() ? '' : 'hidden'}>${icon('dl')}Install app</button><button id="chpw" type="button">${icon('cog')}Change password</button><hr><button id="out" type="button">${icon('arrow')}Sign out</button></div></details></div></header>
+   <main>${inner}</main>${tabbar}</div>`;
+  // one dropdown open at a time; close on outside click
+  $$('details.dd').forEach(d => d.addEventListener('toggle', () => { if (d.open) $$('details.dd').forEach(o => o !== d && (o.open = false)); }));
   $$('.inst-btn').forEach(b => b.onclick = installApp);
   if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity; $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
   if (PORTAL !== 'admin') { paintMyCount(); startMyPolling(); }
-  $('#mout').onclick = () => $('#out').click();
   $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
+  if ($('#msheet')) $('#msheet').onclick = () => {
+    const el = document.createElement('div'); el.className = 'sheet';
+    const groups = nav.reduce((g, x) => { if (Array.isArray(x)) g[0].items.push(x); else g.push({ t: x.t, items: x.items }); return g; }, [{ t: PORTAL === 'admin' ? 'HR' : 'Main', items: [] }]);
+    el.innerHTML = `<div class="in"><div class="grab"></div>${groups.map(g => `<div class="gt">${esc(g.t)}</div><div class="grid3">${g.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div>`).join('')}
+     <div class="acts">${PORTAL === 'admin' && ME.staff_id ? '<a class="btn ghost sm" href="/">My employee portal</a>' : ''}${PORTAL === 'emp' && isHR() ? '<a class="btn ghost sm" href="/admin">HR Admin Portal</a>' : ''}<button class="btn ghost sm" data-x="pw">Change password</button><button class="btn ghost sm" data-x="out">Sign out</button></div></div>`;
+    document.body.append(el);
+    el.onclick = e => { if (e.target === el || e.target.closest('a')) el.remove(); const x = e.target.closest('[data-x]')?.dataset.x; if (x) { el.remove(); $(x === 'pw' ? '#chpw' : '#out').click(); } };
+  };
 }
 const loading = cur => shell('<p class="muted">Loading…</p>', cur);
 async function render() {
@@ -170,7 +234,8 @@ async function render() {
   try { await routes[k](); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
-window.addEventListener('hashchange', () => { $$('.modal').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
+document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => d.open = false); });
+window.addEventListener('hashchange', () => { $$('.modal,.sheet').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
   try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; } catch { ME = null; }
   render();
@@ -187,25 +252,61 @@ async function vDash() {
     <a class="card kpi" href="#staff"><b>${d.teamSize}</b><span class="muted small">People reporting to you</span></a></div>`, 'dash');
   }
   const [staff, tk] = await Promise.all([api('GET', '/api/staff'), api('GET', '/api/tasks')]);
-  const topT = tk.tasks.filter(t => t.mine).slice(0, 6);
+  const topT = tk.tasks.filter(t => t.mine).slice(0, 5);
   const open = staff.filter(s => ['Draft', 'Submitted', 'In progress'].includes(s.status)).sort((a, b) => (a.doj || '').localeCompare(b.doj || ''));
-  const max = Math.max(1, ...d.bySection.map(x => x.n));
-  shell(`<div class="head"><div><h1>HR dashboard</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div><div class="acts"><button class="btn ghost" id="invite">Invite joiner to fill form</button><a class="btn" href="#new">+ New entrant (HR fills)</a></div></div>
-  ${tk.tasks.length ? `<div class="card" style="margin-bottom:14px;border-left:4px solid ${tk.counts.overdue ? 'var(--bad)' : 'var(--p)'}"><div class="head" style="margin:0 0 6px"><h2>Pending tasks: ${tk.counts.tasks}${tk.counts.overdue ? ` <span class="pill bad">${tk.counts.overdue} overdue</span>` : ''}</h2><a class="btn sm ghost" href="#tasks">See all</a></div>
-   <div class="tasklist">${topT.map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div><div class="tags">${t.overdue ? '<span class="pill bad">Overdue</span>' : ''}<span class="go">›</span></div></a>`).join('')}</div></div>` : ''}
+  const hour = new Date().getHours(), diff = d.total - d.lastMonthTotal;
+  const catCol = { employee: 'var(--c2)', ca_trainee: 'var(--p)', acca: 'var(--c3)' };
+  const cmax = Math.max(1, ...d.byCategory.map(x => x.n));
+  const curM = new Date().toISOString().slice(0, 7), attNow = d.attRate.find(x => x.month === curM)?.rate || 0;
+  const att = d.attRate.map(x => ({ label: x.label, value: x.rate, tip: x.rate + '%', hi: x.month === curM }));
+  const subs = d.bySub.slice(0, 7), smax = Math.max(1, ...subs.map(x => x.n));
+  const pend = tk.counts.tasks, over = tk.counts.overdue;
+  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!</h1><p class="muted">Here's what's happening across the firm today.</p></div>
+  <div class="acts"><span class="chip">${icon('cal')}${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div></div>
   <div class="grid g4">
-   <a class="card kpi" href="#staff"><b>${d.total}</b><span class="muted small">Staff on file</span></a>
-   <a class="card kpi" href="#staff"><b>${d.onboarding}</b><span class="muted small">Onboarding open · ${d.submitted} awaiting review</span></a>
-   <a class="card kpi" href="#leave"><b>${d.leavePending}</b><span class="muted small">Leave requests pending</span></a>
-   <a class="card kpi" href="#claims"><b>${d.claimsPending}</b><span class="muted small">Claims pending approval</span></a></div>
-  <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Open onboarding files</h2>
-   ${open.length ? `<table class="stack"><thead><tr><th>Joiner</th><th>Joining</th><th>Progress</th><th>Next pending item</th></tr></thead><tbody>
-   ${open.map(s => `<tr class="click" data-go="#staff-${s.id}"><td><b>${esc(s.personal?.name || 'Unnamed')}</b><br><span class="muted small">${esc(catName(s.category))} · ${esc(s.status)}</span></td><td class="nowrap">${esc(s.doj || '')}</td><td><div class="bar"><i style="width:${pct(s)}%"></i></div><span class="small muted">${pct(s)}%</span></td><td class="small">${esc(pending(s)[0] || '—')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No open files.</p>'}</div>
-  <div><div class="card"><h2>On leave today</h2>${d.onLeaveToday.length ? d.onLeaveToday.map(x => `<div class="row"><b>${esc(x.name)}</b><span class="muted small">${esc(x.type)}</span></div>`).join('') : '<p class="muted">Everyone is in today.</p>'}</div>
-  <div class="card"><h2>Payroll</h2><p>${d.lastRun ? `Latest: <b>${esc(d.lastRun.month)}</b> ${runPill(d.lastRun.status)}` : 'No payroll yet.'}</p><a class="btn ghost sm" href="#payroll">Open payroll</a></div>
-  <div class="card"><h2>Headcount by partner group</h2>${d.bySection.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 2fr 30px;gap:10px;align-items:center;padding:4px 0"><span class="small">${esc(x.section)}</span><div class="bar"><i style="width:${x.n / max * 100}%"></i></div><span class="small right">${x.n}</span></div>`).join('') || '<p class="muted">No staff yet.</p>'}</div></div></div>`, 'dash');
-  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+   <div class="card ktile"><div class="cardhd"><h3>Total staff</h3><a class="arrow" href="#staff" aria-label="Staff">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${d.total}</div><div class="sub">Last month ${d.lastMonthTotal} ${diff ? `<span class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '↑ +' : '↓ '}${diff}</span>` : ''}</div></div>
+    <div class="blocks" title="${d.byCategory.map(c => `${catName(c.category)}: ${c.n}`).join(' · ')}">${d.byCategory.map(c => `<i style="height:${Math.max(14, c.n / cmax * 48)}px;background:${catCol[c.category] || 'var(--c4)'}"></i>`).join('')}</div></div></div>
+   <div class="card ktile"><div class="cardhd"><h3>Joining this month</h3><a class="arrow" href="#onboard" aria-label="Onboarding">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${d.joining}</div><div class="sub">${d.submitted} form${d.submitted === 1 ? '' : 's'} awaiting approval</div></div>${gauge(d.onboarding ? (d.onboarding - d.submitted) / d.onboarding : 1, d.onboarding + ' open')}</div></div>
+   <div class="card ktile"><div class="cardhd"><h3>On leave today</h3><a class="arrow" href="#leave" aria-label="Leave">${icon('arrow')}</a></div>
+    <div class="row2"><div><div class="num">${String(d.onLeaveToday.length).padStart(2, '0')}</div><div class="sub">${d.leavePending} request${d.leavePending === 1 ? '' : 's'} pending</div></div>
+    <div class="minibars">${d.attRate.map(x => `<i class="${x.month === curM ? 'hi' : ''}" style="height:${Math.max(6, x.rate / 100 * 48)}px"></i>`).join('')}</div></div></div>
+   <a class="card ktile" href="#tasks"><div class="cardhd"><h3>Pending tasks</h3><span class="arrow">${icon('arrow')}</span></div>
+    <div class="row2"><div><div class="num">${pend}</div><div class="sub">${over ? `<span class="down">${over} overdue</span>` : 'Nothing overdue'} · ${d.claimsPending} claim${d.claimsPending === 1 ? '' : 's'}</div></div>${gauge(pend ? 1 - over / pend : 1, over ? 'overdue' : 'on time', over ? 'var(--bad)' : 'var(--p)')}</div></a></div>
+
+  <div class="grid g21" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><div><h2>Attendance rate</h2><p class="small muted" style="margin:2px 0 0">Share of staff marking attendance on working days · ${attNow}% this month · ${d.markedToday} marked today</p></div><a class="arrow" href="#attendance">${icon('arrow')}</a></div>
+    ${colChart(att, 100, ['100%', '75%', '50%', '25%', '0%'])}</div>
+   <div class="card"><div class="cardhd"><div><h2>Workforce summary</h2><p class="small muted" style="margin:2px 0 0">Staff by department</p></div><a class="arrow" href="#staff">${icon('arrow')}</a></div>
+    ${colChart(subs.map((x, k) => ({ label: x.sub, value: x.n, tip: x.n, hi: k === 0 })), smax, [smax, Math.round(smax * .75), Math.round(smax / 2), Math.round(smax / 4), 0])}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${d.bySection.map(x => `<span class="pill soft">${esc(x.section)} · ${x.n}</span>`).join('')}</div></div></div>
+
+  <div class="grid g3" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><h2>Upcoming birthdays</h2><a class="arrow" href="#staff">${icon('arrow')}</a></div>
+    ${d.birthdays.map(b => `<a class="prow" href="#staff-${b.id}" style="color:inherit;text-decoration:none">${avatar(b.name, 'sm')}<div class="t"><b>${esc(b.name)}</b><span>${esc(b.designation || '')}</span></div><span class="datepill">${b.days_to === 0 ? 'Today 🎉' : new Date('2000' + b.dob.slice(4) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></a>`).join('') || '<p class="muted">No dates of birth on file.</p>'}</div>
+   <div class="card"><div class="cardhd"><h2>Payroll status</h2><a class="arrow" href="#payroll">${icon('arrow')}</a></div>
+    ${d.payRuns.map((r, k) => `<a class="prow" href="#payroll-${r.id}" style="color:inherit;text-decoration:none"><span class="av sm" style="background:${k ? 'var(--p3)' : 'var(--p)'};color:${k ? 'var(--p)' : '#fff'}">${icon('wallet')}</span><div class="t"><b>${esc(r.month)}</b><span>${r.n} staff</span></div><div style="text-align:right">${k === 0 ? `<div class="bigamt" style="font-size:20px">${rs(r.net)}</div>` : `<div class="small">${rs(r.net)}</div>`}${runPill(r.status)}</div></a>`).join('') || '<p class="muted">No payroll yet.</p>'}</div>
+   <div class="card"><div class="cardhd"><h2>Pending leave requests</h2><a class="arrow" href="#leave">${icon('arrow')}</a></div>
+    ${d.leaveList.map(l => `<a class="prow" href="#leave" style="color:inherit;text-decoration:none">${avatar(l.name, 'sm')}<div class="t"><b>${esc(l.name)}</b><span>${esc(l.type)} · ${l.days} day${+l.days === 1 ? '' : 's'}</span></div><span class="datepill">${esc(l.f)}${l.t !== l.f ? ' – ' + esc(l.t) : ''}</span></a>`).join('') || '<p class="muted">No leave waiting for approval.</p>'}
+    ${d.onLeaveToday.length ? `<div class="sec">On leave today</div>${d.onLeaveToday.map(x => `<div class="prow">${avatar(x.name, 'sm')}<div class="t"><b>${esc(x.name)}</b><span>${esc(x.type)}</span></div></div>`).join('')}` : ''}</div></div>
+
+  <div class="grid g2" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><h2>Your pending tasks ${over ? `<span class="pill bad">${over} overdue</span>` : ''}</h2><a class="arrow" href="#tasks">${icon('arrow')}</a></div>
+    <div class="tasklist">${topT.map(t => `<a class="task ${t.overdue ? 'over' : ''}" href="${t.link}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(t.detail || '')}</div></div><div class="tags">${t.owner ? `<span class="pill soft">With: ${esc(t.owner.name)}</span>` : ''}<span class="go">›</span></div></a>`).join('') || '<p class="muted">Nothing pending. All caught up.</p>'}</div></div>
+   <div class="card"><div class="cardhd"><h2>Open onboarding files</h2><a class="arrow" href="#onboard">${icon('arrow')}</a></div>
+    ${open.length ? open.slice(0, 6).map(s => `<a class="prow" href="#staff-${s.id}" style="color:inherit;text-decoration:none">${avatar(s.personal?.name || '?', 'sm')}<div class="t"><b>${esc(s.personal?.name || 'Unnamed')}</b><span>${esc(catName(s.category))} · ${esc(pending(s)[0] || s.status)}</span></div><div style="width:110px"><div class="bar"><i style="width:${pct(s)}%"></i></div><div class="small muted right">${pct(s)}%</div></div></a>`).join('') : '<p class="muted">No open files.</p>'}</div></div>`, 'dash');
   $('#invite').onclick = inviteJoiner;
+}
+// column chart: [{label, value, tip, hi, vlab}] with y labels top→bottom
+function colChart(rows, max, ylab) {
+  return `<div class="cols"><div class="yax">${ylab.map(y => `<span>${y}</span>`).join('')}</div><div class="plot">${rows.map(r => `<div class="col ${r.hi ? 'hi' : ''}" title="${esc(r.label)}: ${esc(r.tip ?? r.value)}"><div class="bk"></div>${r.vlab ? `<span class="vlab">${esc(r.vlab)}</span>` : `<div class="fg" style="height:${Math.max(2, (r.value || 0) / (max || 1) * 100)}%"></div>`}${r.hi && !r.vlab ? `<span class="tip">${esc(r.tip ?? r.value)}</span>` : ''}</div>`).join('')}</div>
+   <div class="xax">${rows.map(r => `<span title="${esc(r.label)}">${esc(r.label.length > 10 ? r.label.slice(0, 9) + '…' : r.label)}</span>`).join('')}</div></div>`;
+}
+// half-ring gauge (0..1)
+function gauge(f, label, color = 'var(--p)') {
+  f = Math.max(0, Math.min(1, f || 0)); const L = Math.PI * 40;
+  return `<svg class="gauge" viewBox="0 0 100 56" role="img" aria-label="${esc(label)}"><path d="M10 50a40 40 0 0 1 80 0" fill="none" stroke="var(--p3)" stroke-width="12" stroke-linecap="round"/><path d="M10 50a40 40 0 0 1 80 0" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${f * L} ${L}"/><text x="50" y="52" text-anchor="middle" font-size="11" font-weight="700" fill="var(--mute)">${esc(label)}</text></svg>`;
 }
 
 /* ================= staff record card ================= */
@@ -720,29 +821,62 @@ async function vTasks() {
 }
 
 /* ================= employee home ================= */
+const LCOL = ['var(--c2)', 'var(--c6)', 'var(--c5)', 'var(--p)', 'var(--c3)'];
+const hm = t => t ? (+t.slice(0, 2)) * 60 + (+t.slice(3, 5)) : null;
+const dur = m => m == null ? '--:--' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 async function vHome() {
   loading('home');
   await loadLife();
   const ME_CAT = LIFE.mine ? (await api('GET', '/api/staff/' + ME.staff_id).catch(() => ({}))).category : null;
-  const [bal, lv, cl, ps] = await Promise.all([api('GET', '/api/leave/balance/' + ME.staff_id), api('GET', '/api/leave/requests?scope=mine'), api('GET', '/api/reimb?scope=mine'), api('GET', '/api/payslips/mine')]);
+  const now = new Date(), prevM = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString().slice(0, 7);
+  const [bal, lv, cl, ps, at, atPrev] = await Promise.all([api('GET', '/api/leave/balance/' + ME.staff_id), api('GET', '/api/leave/requests?scope=mine'), api('GET', '/api/reimb?scope=mine'), api('GET', '/api/payslips/mine'),
+    api('GET', '/api/attendance/me').catch(() => null), now.getDate() < 7 ? api('GET', '/api/attendance/me?month=' + prevM).catch(() => null) : null]);
   const d = ME.role === 'manager' ? await api('GET', '/api/dashboard') : null;
-  const hour = new Date().getHours();
+  const hour = now.getHours();
   const upcoming = lv.filter(l => l.status === 'Approved' && l.to >= today()).slice(0, 3);
   const openClaims = cl.filter(c => ['Submitted', 'Manager approved', 'Approved'].includes(c.status));
-  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+  const paid = bal.filter(b => b.paid), left = paid.filter(b => +b.entitlement <= 30).reduce((a, b) => a + (+b.balance || 0), 0);
+  // today's attendance
+  const t = at?.today, inM = hm(t?.in_time), outM = hm(t?.out_time);
+  const nowM = now.getHours() * 60 + now.getMinutes(), work = inM == null ? null : (outM ?? nowM) - inM;
+  const state = !at ? null : at.on_leave && !t ? 'leave' : !t ? 'in' : !t.out_time ? 'out' : 'done';
+  // this week's hours (Mon–Sun), today highlighted
+  const hist = [...(at?.history || []), ...(atPrev?.history || [])], byDate = Object.fromEntries(hist.map(h => [h.date, h]));
+  const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const week = [...Array(7)].map((_, k) => { const x = new Date(mon); x.setDate(mon.getDate() + k); const ds = x.toLocaleDateString('en-CA'); const h = byDate[ds];
+    const mins = h ? (hm(h.out_time) ?? (ds === today() ? nowM : null)) - hm(h.in_time) : 0;
+    const wkend = (S.weekend || [0, 6]).includes(x.getDay());
+    return { label: x.toLocaleDateString('en-GB', { weekday: 'short' }), value: Math.max(0, mins || 0) / 60, tip: dur(Math.max(0, mins || 0)) + 'h', hi: ds === today(), vlab: !h && wkend ? 'WEEKEND' : !h && ds < today() && !wkend ? 'ABSENT' : '' }; });
+  const wkMins = week.reduce((a, w) => a + w.value * 60, 0);
+  shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!</h1><p class="muted">${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
   <div class="acts"><a class="btn ghost" href="#myclaims" id="qc">+ New claim</a><a class="btn" href="#myleave" id="ql">Apply for leave</a></div></div>
   ${LIFE.mine?.status === 'pf' ? `<a class="card banner" href="#pfc-${LIFE.mine.id}"><b>Congratulations — you are confirmed.</b> Please sign your provident fund consent form ›</a>` : ''}
   ${LIFE.mine && ['review', 'hr', 'sign'].includes(LIFE.mine.status) ? `<div class="card banner soft">Your probation review is in progress (${esc(LIFE.mine.status_label)}).</div>` : ''}
   ${LIFE.mine?.status === 'registration' ? `<div class="card banner soft">Probation cleared — your ${esc(catName(ME_CAT))} registration is in progress.</div>` : ''}
   ${LIFE.mine?.track === 'employee' && ['pf', 'done'].includes(LIFE.mine.status) ? `<p><a href="#letter-${LIFE.mine.id}">View my confirmation letter</a></p>` : ''}
   ${MYT.tasks.length ? `<a class="card banner" href="#mytasks"><b>${MYT.tasks.length} task${MYT.tasks.length > 1 ? 's' : ''} waiting for you</b>${MYT.tasks.some(t => t.overdue) ? ' — some are overdue' : ''}: ${esc(MYT.tasks.slice(0, 2).map(t => t.title).join('; '))}${MYT.tasks.length > 2 ? '…' : ''} ›</a>` : ''}
-  ${d ? `<a class="card kpi" href="#approvals" style="display:block;margin-bottom:14px;border-color:var(--p2)"><b>${d.teamLeave + d.teamClaims}</b><span class="muted small">Requests waiting for your approval · ${d.teamLeave} leave, ${d.teamClaims} claims</span></a>` : ''}
-  <h2 style="margin-bottom:10px">Leave balance</h2><div class="bal">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">of ${b.entitlement} days</div></div>`).join('')}</div>
-  <div class="grid g3" style="margin-top:14px">
-   <div class="card"><h2>Latest payslip</h2>${ps[0] ? `<p style="margin:10px 0 4px" class="muted small">${esc(ps[0].month)}</p><b style="font-family:'Inter Tight';font-size:26px;color:var(--p)">${rs(ps[0].net)}</b><p><a href="#slip-${ps[0].id}">View payslip ›</a></p>` : '<p class="muted">No payslips yet.</p>'}</div>
-   <div class="card"><h2>My leave</h2>${lv.filter(l => l.status === 'Pending').map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}</span>${pill(l.status)}</div>`).join('')}${upcoming.map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</span>${pill(l.status)}</div>`).join('') || (lv.some(l => l.status === 'Pending') ? '' : '<p class="muted">No pending or upcoming leave.</p>')}</div>
-   <div class="card"><h2>Open claims</h2>${openClaims.slice(0, 4).map(c => `<div class="row"><span>${esc(c.category)} · ${rs(c.amount)}</span>${pill(c.status)}</div>`).join('') || '<p class="muted">No open claims.</p>'}</div></div>`, 'home');
+  <div class="grid g21">
+   <div class="card"><div class="cardhd"><div><h2>Today's attendance</h2><p class="small muted" style="margin:2px 0 0">Office starts ${esc(at?.rules.start_time || '09:00')}${t?.in_place ? ' · ' + esc(t.in_place) : ''}</p></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
+    <div class="today3"><div><b>${esc(t?.in_time || '--:--')}</b><span>Check in${t?.late ? ' · <span class="down">late</span>' : ''}</span></div><div><b>${esc(t?.out_time || '--:--')}</b><span>Check out</span></div><div><b>${dur(work)}</b><span>Working hrs</span></div></div>
+    ${state === 'in' || state === 'out' ? `<a class="btn soft" style="width:100%" href="#attend">${state === 'in' ? 'Check in' : 'Check out'} ${icon('clock')}</a>` : state === 'leave' ? `<p class="pill ok" style="display:block;text-align:center">On ${esc(at.on_leave)} today</p>` : state === 'done' ? '<p class="pill ok" style="display:block;text-align:center">Done for today</p>' : ''}</div>
+   <div class="grid g2 keep2">
+    <a class="card qt" href="#myleave"><span class="ic" style="background:#EFE7FA;color:var(--p)">${icon('cal')}</span><div><b>${left}</b><span>Leave days left</span></div></a>
+    <a class="card qt" href="#mytasks"><span class="ic" style="background:#FCEFD9;color:var(--warn)">${icon('check')}</span><div><b>${MYT.tasks.length}</b><span>Tasks pending</span></div></a>
+    <a class="card qt" href="#myclaims"><span class="ic" style="background:#E5E8FA;color:#4B57B8">${icon('receipt')}</span><div><b>${openClaims.length}</b><span>Open claims</span></div></a>
+    <a class="card qt" href="${ps[0] ? '#slip-' + ps[0].id : '#payslips'}"><span class="ic" style="background:#E3F3E8;color:var(--ok)">${icon('wallet')}</span><div><b style="font-size:19px">${ps[0] ? rs(ps[0].net) : '—'}</b><span>${ps[0] ? 'Net pay · ' + esc(ps[0].month) : 'No payslip yet'}</span></div></a></div></div>
+  ${d ? `<a class="card banner" href="#approvals" style="margin-top:14px"><b>${d.teamLeave + d.teamClaims} request${d.teamLeave + d.teamClaims === 1 ? '' : 's'} waiting for your approval</b> · ${d.teamLeave} leave, ${d.teamClaims} claims ›</a>` : ''}
+  <div class="grid g21" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><div><h2>Attendance this week</h2><p class="small muted" style="margin:2px 0 0">Total hours</p><div class="bigamt">${dur(Math.round(wkMins))} hrs</div></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
+    ${colChart(week, 10, ['10h', '7.5h', '5h', '2.5h', '0h'])}</div>
+   <div class="card"><div class="cardhd"><h2>Leave balance</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>
+    <div class="bal" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${paid.map((b, k) => { const used = (+b.taken || 0) + (+b.pending || 0), tot = +b.entitlement || 0;
+      return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} total</span></div>`; }).join('')}</div>
+    <a class="btn soft" style="width:100%;margin-top:12px" href="#myleave" id="ql2">Apply for leave ${icon('cal')}</a></div></div>
+  <div class="grid g2" style="margin-top:14px">
+   <div class="card"><div class="cardhd"><h2>My leave</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>${lv.filter(l => l.status === 'Pending').map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}</span>${pill(l.status)}</div>`).join('')}${upcoming.map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</span>${pill(l.status)}</div>`).join('') || (lv.some(l => l.status === 'Pending') ? '' : '<p class="muted">No pending or upcoming leave.</p>')}</div>
+   <div class="card"><div class="cardhd"><h2>Open claims</h2><a class="arrow" href="#myclaims">${icon('arrow')}</a></div>${openClaims.slice(0, 4).map(c => `<div class="row"><span>${esc(c.category)} · ${rs(c.amount)}</span>${pill(c.status)}</div>`).join('') || '<p class="muted">No open claims.</p>'}</div></div>`, 'home');
   $('#ql').onclick = e => { e.preventDefault(); leaveForm(null); };
+  $('#ql2').onclick = e => { e.preventDefault(); leaveForm(null); };
 }
 
 /* ================= invite joiner ================= */

@@ -430,6 +430,23 @@ app.get('/api/dashboard', auth(), wrap(async (req, res) => {
       WHERE lr.status='Approved' AND current_date BETWEEN from_date AND to_date`)).rows;
     out.lastRun = (await q("SELECT to_char(month,'YYYY-MM') AS month, status FROM pay_runs ORDER BY month DESC LIMIT 1")).rows[0] || null;
     out.bySection = (await q("SELECT coalesce(split_part(data->>'section',' › ',1),'Unassigned') section, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC")).rows;
+    out.byCategory = (await q("SELECT category, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC")).rows;
+    out.bySub = (await q(`SELECT coalesce(nullif(split_part(data->>'section',' › ',2),''),'Other') sub, count(*)::int n FROM staff WHERE status<>'Left' GROUP BY 1 ORDER BY 2 DESC`)).rows;
+    out.lastMonthTotal = (await q(`SELECT count(*)::int n FROM staff WHERE status<>'Left' AND coalesce(data->>'doj','') < to_char(date_trunc('month', now()),'YYYY-MM-DD')`)).rows[0].n;
+    // attendance rate per month (last 6): marked days ÷ (active staff × working days that had any attendance)
+    out.attRate = (await q(`WITH m AS (SELECT generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month')::date m)
+      SELECT to_char(m.m,'Mon') label, to_char(m.m,'YYYY-MM') AS month,
+        (SELECT count(*) FROM attendance a WHERE date_trunc('month', a.date)=m.m)::int marked,
+        (SELECT count(DISTINCT a.date) FROM attendance a WHERE date_trunc('month', a.date)=m.m)::int days FROM m ORDER BY m.m`)).rows
+      .map(r => ({ ...r, rate: r.days && c.total ? Math.min(100, Math.round(r.marked / (r.days * c.total) * 100)) : 0 }));
+    const t = (await q("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD') d")).rows[0].d;
+    out.markedToday = (await q('SELECT count(*)::int n FROM attendance WHERE date=$1', [t])).rows[0].n;
+    out.birthdays = (await q(`SELECT id, data->'personal'->>'name' name, data->>'designation' designation, data->'personal'->>'dob' dob,
+      ((make_date(extract(year from now())::int, substr(data->'personal'->>'dob',6,2)::int, least(substr(data->'personal'->>'dob',9,2)::int, 28)) - current_date + 365) % 365) days_to
+      FROM staff WHERE status<>'Left' AND data->'personal'->>'dob' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' ORDER BY days_to LIMIT 4`)).rows;
+    out.leaveList = (await q(`SELECT lr.id, s.id staff_id, s.data->'personal'->>'name' name, s.data->>'designation' designation, lt.name type, to_char(lr.from_date,'DD Mon') f, to_char(lr.to_date,'DD Mon') t, lr.days
+      FROM leave_requests lr JOIN staff s ON s.id=lr.staff_id JOIN leave_types lt ON lt.id=lr.type_id WHERE lr.status='Pending' ORDER BY lr.created_at LIMIT 4`)).rows;
+    out.payRuns = (await q(`SELECT r.id, to_char(r.month,'Mon YYYY') AS month, r.status, coalesce(sum(l.net),0)::float net, count(l.id)::int n FROM pay_runs r LEFT JOIN pay_lines l ON l.run_id=r.id GROUP BY r.id ORDER BY r.month DESC LIMIT 3`)).rows;
   }
   if (u.role === 'manager') {
     const t = await teamIds(u);
