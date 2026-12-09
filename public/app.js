@@ -158,7 +158,7 @@ const IC = {
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
 const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
   attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
-  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', exits: 'arrow', exit: 'arrow', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet' };
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', increments: 'badge', exits: 'arrow', exit: 'arrow', overtime: 'clock', teamot: 'clock', myot: 'clock', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet' };
 // initials avatar, tinted from the firm purples
 const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
 function avatar(name, cls = '', photo) {
@@ -169,24 +169,24 @@ function avatar(name, cls = '', photo) {
 function navItems() {
   const r = ME.role;
   if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
-    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
-    { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['timesheets', 'Timesheets'], ['calendar', 'Team calendar'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
+    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['increments', 'Promotions & increments'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
+    { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['overtime', 'Overtime'], ['timesheets', 'Timesheets'], ['calendar', 'Team calendar'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
     { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['pf', 'Provident fund'], ['claims', 'Reimbursements']] },
     { k: 'rep', t: 'Reports', i: 'form', items: [['reports', 'Reports & exports'], ['hrpack', 'Monthly HR pack']] },
     ['settings', 'Settings']];
   if (r === 'joiner') return [['my', 'My onboarding']];
   const pd = PARTNER.length ? [['partner', 'Partner dashboard']] : [];
-  const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
-  const rpt = PARTNER.length ? [['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
+  const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['teamot', 'Team overtime'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
+  const rpt = PARTNER.length ? [['increments', 'Promotions & increments'], ['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
   if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...rpt, ['news', 'Announcements']] }];
   const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
-  const mine = [['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
+  const mine = [['myot', 'My overtime'], ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
   const team = [...lead, ...(LIFE.tasks.length || r === 'manager' ? [['reviews', 'Reviews & signing']] : []), ...rpt];
   return [...main, ...(team.length ? [{ k: 'team', t: 'Team', i: 'team', items: team }] : []), { k: 'more', t: 'More', i: 'grid', items: mine }];
 }
 const flatNav = () => navItems().flatMap(x => Array.isArray(x) ? [x] : x.items);
 // keep routes that live "inside" a section highlighted on that section
-const NAVALIAS = { exitletter: PORTAL === 'admin' ? 'exits' : 'exit', exitclear: 'exit', salcert: 'certs', taxcert: 'certs', edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
+const NAVALIAS = { incletter: PORTAL === 'admin' ? 'increments' : 'me', exitletter: PORTAL === 'admin' ? 'exits' : 'exit', exitclear: 'exit', salcert: 'certs', taxcert: 'certs', edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
 const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks', 'partners'];
 const EMP_ROUTES = ['partner', 'mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
@@ -674,7 +674,7 @@ async function vReview(id) {
 }
 
 /* ================= study pack ================= */
-const STUDY_KINDS = ['Guide', 'Policy', 'Study material', 'Form / template', 'Exam support'];
+const STUDY_KINDS = ['Manual', 'Guide', 'Policy', 'Study material', 'Form / template', 'Exam support'];
 async function vStudyAdmin() {
   loading('studypack');
   const rows = await api('GET', '/api/study?scope=all');
@@ -960,12 +960,14 @@ async function vHome() {
     <div class="bal" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${paid.map((b, k) => { const used = (+b.taken || 0) + (+b.pending || 0), tot = +b.entitlement || 0;
       return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} total</span></div>`; }).join('')}</div>
     <a class="btn soft" style="width:100%;margin-top:12px" href="#myleave" id="ql2">Apply for leave ${icon('cal')}</a></div></div>
+  <div id="homeinc"></div>
   <div id="homeann"></div>
   <div class="grid g2" style="margin-top:14px">
    <div class="card"><div class="cardhd"><h2>My leave</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>${lv.filter(l => l.status === 'Pending').map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}</span>${pill(l.status)}</div>`).join('')}${upcoming.map(l => `<div class="row"><span>${esc(l.type)} · ${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</span>${pill(l.status)}</div>`).join('') || (lv.some(l => l.status === 'Pending') ? '' : '<p class="muted">No pending or upcoming leave.</p>')}</div>
    <div class="card"><div class="cardhd"><h2>Open claims</h2><a class="arrow" href="#myclaims">${icon('arrow')}</a></div>${openClaims.slice(0, 4).map(c => `<div class="row"><span>${esc(c.category)} · ${rs(c.amount)}</span>${pill(c.status)}</div>`).join('') || '<p class="muted">No open claims.</p>'}</div></div>`, 'home');
   $('#ql').onclick = e => { e.preventDefault(); leaveForm(null); };
   $('#ql2').onclick = e => { e.preventDefault(); leaveForm(null); };
+  api('GET', '/api/increments/mine').then(l => { const x = l.find(y => y.year >= new Date().getFullYear()); if (x && $('#homeinc')) $('#homeinc').innerHTML = `<a class="card banner" style="margin-top:14px" href="#incletter-${x.id}"><b>${x.promote ? 'Congratulations on your promotion to ' + esc(x.new_designation) + '!' : 'Your July ' + x.year + ' increment letter is ready.'}</b> View your letter ›</a>`; }).catch(() => {});
   api('GET', '/api/announcements').then(list => { const el = $('#homeann'); if (!el || !list.length) return; el.innerHTML = `<div class="cardhd" style="margin:14px 0 8px"><h2>Announcements</h2><a class="arrow" href="#news">${icon('arrow')}</a></div><div class="grid g2">${list.slice(0, 2).map(annCard).join('')}</div>`; }).catch(() => {});
 }
 
@@ -1709,7 +1711,7 @@ async function vSettings() {
   if (setTab === 'firm') body = `<form id="sf" class="card grid" style="max-width:720px">
    <div class="grid g2"><label class="f">Firm name<input name="firmName" value="${esc(S.firmName)}"></label><label class="f">Staff code prefix<input name="prefix" value="${esc(S.prefix)}"></label>
    <label class="f">Firm email domain<input name="domain" value="${esc(S.domain)}"></label><label class="f">IT department email<input name="itEmail" value="${esc(S.itEmail)}"></label>
-   <label class="f">Firm NTN (on tax certificates)<input name="firmNtn" value="${esc(S.firmNtn || '')}"></label><label class="f">Standard working hours a day (for overtime)<input type="number" step="0.5" name="dayHours" value="${esc(S.attendance?.day_hours || 8)}"></label></div>
+   <label class="f">Firm NTN (on tax certificates)<input name="firmNtn" value="${esc(S.firmNtn || '')}"></label><span></span></div>
    <label class="f">Office address (letters and ID cards)<input name="firmAddress" value="${esc(S.firmAddress || '')}"></label>
    <p class="small muted" style="margin:0">Codes are allotted as PREFIX-YYMM-NNN from the date of joining, e.g. ${esc(S.prefix)}-2612-001.</p>
    <label class="chk"><input type="checkbox" name="allowSignup" ${S.allowSignup ? 'checked' : ''}>Allow new joiners to create their own onboarding account</label>
@@ -1750,6 +1752,7 @@ async function vSettings() {
     const offices = locs.filter(l => l.kind === 'office');
     body = `<form id="atf" class="card grid" style="max-width:720px"><h2>Attendance rules</h2><div class="grid g2">
       <label class="f">Office starts at<input type="time" name="start_time" value="${esc(A.start_time)}" required></label><label class="f">Grace before "late" (minutes)<input type="number" name="grace_min" min="0" value="${A.grace_min}"></label>
+      <label class="f">Office ends at<input type="time" name="end_time" value="${esc(A.end_time || '18:30')}"></label><label class="f">Standard hours a day (overtime after this)<input type="number" step="0.5" min="4" max="14" name="day_hours" value="${esc(A.day_hours || 9)}"></label>
       <label class="f">Default radius for new places (metres)<input type="number" name="default_radius" min="50" max="20000" value="${A.default_radius}"></label><label class="f">Refuse a mark if GPS accuracy is worse than (metres)<input type="number" name="max_accuracy" min="20" max="5000" value="${A.max_accuracy}"></label></div>
       <p class="small muted">Staff can mark attendance within each place's radius of the firm office or of a client site they are deployed to that day. Times use Pakistan time.</p><div class="actions"><span></span><button class="btn">Save rules</button></div></form>
       <div class="card" style="max-width:720px"><div class="head" style="margin:0 0 8px"><h2>Firm office locations</h2><button class="btn sm ghost" id="no">+ Office</button></div>
@@ -1778,7 +1781,7 @@ async function vSettings() {
   $$('[data-st]').forEach(b => b.onclick = () => { setTab = b.dataset.st; vSettings(); });
   extra();
   if ($('#sf')) $('#sf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
-    S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value), firmNtn: f.firmNtn.value.trim(), firmAddress: f.firmAddress.value.trim(), attendance: { ...(S.attendance || {}), day_hours: +f.dayHours.value || 8 } }); toast('Settings saved'); vSettings(); });
+    S = await api('PUT', '/api/settings', { firmName: f.firmName.value.trim(), prefix: f.prefix.value.trim().toUpperCase() || 'GT', domain: f.domain.value.trim(), itEmail: f.itEmail.value.trim(), allowSignup: f.allowSignup.checked, weekend: $$('[name=wk]:checked').map(x => +x.value), firmNtn: f.firmNtn.value.trim(), firmAddress: f.firmAddress.value.trim() }); toast('Settings saved'); vSettings(); });
   $$('[data-u]').forEach(tr => {
     const id = tr.dataset.u;
     tr.querySelector('[name=role]').onchange = guard(async e => { await api('PUT', '/api/users/' + id, { role: e.target.value }); toast('Role updated'); });
@@ -2312,15 +2315,155 @@ async function vPFLedger(id) {
   $$('[data-dpf]').forEach(b => b.onclick = () => ask('Delete this ledger entry?', async () => { await api('DELETE', '/api/pf/entry/' + b.dataset.dpf); vPFLedger(id); }, 'Delete'));
 }
 
+/* ======================= OVERTIME ======================= */
+const hrs = m => (m / 60).toFixed(1).replace(/\.0$/, '');
+let otF = { month: '', partner: '' };
+async function vOvertime() {
+  const nav = PORTAL === 'admin' ? 'overtime' : 'teamot'; loading(nav);
+  if (!otF.month) otF.month = monthNow();
+  const d = await api('GET', `/api/overtime?month=${otF.month}${otF.partner ? '&partner=' + otF.partner : ''}`), C = d.config;
+  const list = d.people.filter(p => p.minutes > 0 || p.approved), tot = k => list.reduce((a, p) => a + (p[k] || 0), 0);
+  const pend = list.filter(p => p.eligible && p.payable_minutes && !p.approved);
+  shell(`<div class="head"><div><h1>Overtime</h1><p class="muted">Office ${esc(C.start)}–${esc(C.end)} · overtime after ${C.std} hours a day${C.weekend_all ? '; weekends and holidays count in full' : ''} · from check-in and check-out times</p></div>
+   <div class="acts"><input type="month" id="otm" value="${otF.month}" style="width:auto;border-radius:999px">${groupPicker('otp', otF.partner)}${canApprove() && adminUI() ? '<button class="btn ghost" id="ots">Rules & rate</button>' : ''}</div></div>
+  <div class="grid g4"><div class="card ktile"><h3>Staff with overtime</h3><div class="num" data-count="${list.length}">${list.length}</div></div><div class="card ktile"><h3>Overtime hours</h3><div class="num">${hrs(tot('minutes'))}</div><div class="sub">${hrs(tot('weekend_minutes'))} h on weekends / holidays</div></div>
+   <div class="card ktile"><h3>Overtime pay</h3><div class="num" style="font-size:30px">${C.pay ? rs(tot('amount')) : '—'}</div><div class="sub">${C.pay ? `${C.basis === 'basic' ? 'Basic' : 'Gross'} ÷ 30 ÷ ${C.std} h × ${C.multiplier}` : 'Overtime is tracked, not paid'}</div></div>
+   <div class="card ktile"><h3>To approve</h3><div class="num" style="color:${pend.length ? 'var(--warn)' : 'inherit'}">${pend.length}</div><div class="sub">${list.filter(p => p.approved).length} approved for payroll</div></div></div>
+  <div class="card" style="margin-top:14px"><div class="cardhd" style="align-items:center"><h2>Each employee · ${new Date(otF.month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>${canApprove() && adminUI() && pend.length ? `<button class="btn" id="otapp">Approve selected → payroll</button>` : ''}</div>
+   <div class="scroll"><table class="stack"><thead><tr>${canApprove() && adminUI() ? '<th><input type="checkbox" id="otall" checked aria-label="Select all"></th>' : ''}<th>Name</th><th class="num">Days</th><th class="num">Weekday h</th><th class="num">Weekend / holiday h</th><th class="num">Total h</th><th class="num">Rate / h</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
+   ${list.map(p => `<tr class="click" data-otp="${p.id}">${canApprove() && adminUI() ? `<td data-l="">${p.eligible && p.payable_minutes && !p.approved ? `<input type="checkbox" class="otc" value="${p.id}" checked onclick="event.stopPropagation()">` : ''}</td>` : ''}<td data-l="Name"><b>${esc(p.name)}</b><div class="small muted">${esc(p.code || '')} · ${esc(p.designation || catName(p.category))}${p.missing_out ? ` · <span class="down">${p.missing_out} day(s) without check-out</span>` : ''}</div></td>
+    <td data-l="Days" class="num">${p.days}</td><td data-l="Weekday h" class="num">${hrs(p.weekday_minutes)}</td><td data-l="Weekend h" class="num">${hrs(p.weekend_minutes)}</td><td data-l="Total h" class="num"><b>${hrs(p.minutes)}</b></td><td data-l="Rate" class="num">${p.eligible && C.pay ? rs(p.rate) : '—'}</td>
+    <td data-l="Amount" class="num">${p.approved ? `<b>${rs(p.approved.amount)}</b>` : p.eligible && C.pay ? rs(p.amount) : '—'}</td><td data-l="Status">${p.approved ? `<span class="pill ok">Approved${p.approved.paid_minutes !== p.minutes ? ' · ' + hrs(p.approved.paid_minutes) + ' h' : ''}</span>` : !p.eligible ? '<span class="pill grey">Not eligible</span>' : '<span class="pill warn">Pending</span>'}</td></tr>`).join('') || `<tr><td colspan="9" class="muted">No overtime recorded this month.</td></tr>`}
+   ${list.length ? `<tr>${canApprove() && adminUI() ? '<td></td>' : ''}<td><b>Total</b></td><td></td><td class="num"><b>${hrs(tot('weekday_minutes'))}</b></td><td class="num"><b>${hrs(tot('weekend_minutes'))}</b></td><td class="num"><b>${hrs(tot('minutes'))}</b></td><td></td><td class="num"><b>${rs(tot('amount'))}</b></td><td></td></tr>` : ''}</tbody></table></div>
+   <p class="small muted" style="margin-top:10px">Click a row for the day-by-day breakdown. Approved overtime is added to that month's payroll as "Overtime" (taxable). Days without a check-out give no overtime.</p></div>`, nav);
+  countUp($('main'));
+  $('#otm').onchange = e => { otF.month = e.target.value; vOvertime(); };
+  if ($('#otp')) $('#otp').onchange = e => { otF.partner = e.target.value; vOvertime(); };
+  if ($('#otall')) $('#otall').onchange = e => $$('.otc').forEach(c => c.checked = e.target.checked);
+  $$('[data-otp]').forEach(r => r.onclick = () => otDays(+r.dataset.otp));
+  if ($('#otapp')) $('#otapp').onclick = () => { const ids = $$('.otc:checked').map(c => +c.value); if (!ids.length) return toast('Select at least one person');
+    const amt = list.filter(p => ids.includes(p.id)).reduce((a, p) => a + p.amount, 0);
+    ask(`Approve overtime for ${ids.length} people (${rs(amt)}) into the ${otF.month} payroll?`, async () => { const r = await api('POST', '/api/overtime/approve', { month: otF.month, staff_ids: ids }); toast(`Approved for ${r.approved} people`); vOvertime(); }, 'Approve'); };
+  if ($('#ots')) $('#ots').onclick = guard(async () => { const c = await api('GET', '/api/overtime-settings');
+    modal(`<h2>Overtime rules & rate</h2><p class="small muted">Office hours and the 9-hour day are set in Attendance › Rules.</p><form id="osf" class="grid"><label class="chk"><input type="checkbox" name="pay" ${c.pay ? 'checked' : ''}>Pay overtime through payroll</label>
+     <div class="grid g2"><label class="f">Hourly rate based on<select name="basis"><option value="gross" ${c.basis === 'gross' ? 'selected' : ''}>Gross salary</option><option value="basic" ${c.basis === 'basic' ? 'selected' : ''}>Basic salary</option></select></label><label class="f">Multiplier (1 = normal rate, 2 = double)<input type="number" step="0.25" name="multiplier" value="${c.multiplier}"></label>
+     <label class="f">Count overtime only if at least (minutes)<input type="number" name="min_minutes" value="${c.min_minutes}"></label><label class="f">Round down to blocks of (minutes)<input type="number" name="round_to" value="${c.round_to}"></label>
+     <label class="f">Monthly cap (hours, 0 = no cap)<input type="number" name="monthly_cap_hours" value="${c.monthly_cap_hours}"></label><label class="chk" style="align-self:end"><input type="checkbox" name="weekend_all" ${c.weekend_all ? 'checked' : ''}>Weekends & holidays count in full</label></div>
+     <div class="sec">Who gets overtime</div><div style="display:flex;gap:4px 16px;flex-wrap:wrap">${['employee', 'ca_trainee', 'acca'].map(k => `<label class="chk"><input type="checkbox" name="el" value="${k}" ${c.eligible.includes(k) ? 'checked' : ''}>${catName(k)}</label>`).join('')}<label class="chk"><input type="checkbox" name="exm" ${c.exclude_roles.includes('manager') ? 'checked' : ''}>Exclude managers / reporting heads</label></div>
+     <p class="small muted">Hourly rate = ${'monthly salary ÷ 30 days ÷ ' + c.std + ' hours'} × multiplier.</p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+     (m, close) => m.querySelector('#osf').onsubmit = guard(async e => { e.preventDefault(); const f = e.target;
+       await api('PUT', '/api/overtime-settings', { pay: f.pay.checked, basis: f.basis.value, multiplier: f.multiplier.value, min_minutes: f.min_minutes.value, round_to: f.round_to.value, monthly_cap_hours: f.monthly_cap_hours.value, weekend_all: f.weekend_all.checked, eligible: [...f.querySelectorAll('[name=el]:checked')].map(x => x.value), exclude_roles: f.exm.checked ? ['manager'] : [] });
+       close(); toast('Saved'); vOvertime(); })); });
+}
+async function otDays(sid, month) {
+  const d = await api('GET', `/api/overtime/${sid}?month=${month || otF.month || monthNow()}`);
+  drawer(`${esc(d.name)} · overtime`, `<div class="grid g3" style="margin-bottom:12px"><div class="mini-k"><b>${hrs(d.minutes)} h</b><span>overtime</span></div><div class="mini-k"><b>${d.days}</b><span>days</span></div><div class="mini-k"><b>${d.eligible && d.config.pay ? rs(d.approved ? d.approved.amount : d.amount) : '—'}</b><span>${d.approved ? 'approved' : 'estimated'}</span></div></div>
+   <table><thead><tr><th>Date</th><th>In</th><th>Out</th><th class="num">Worked</th><th class="num">Overtime</th></tr></thead><tbody>${d.daily.map(x => `<tr style="${x.ot ? '' : 'opacity:.55'}"><td class="nowrap">${new Date(x.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}${x.off ? ` <span class="pill grey">${x.off}</span>` : ''}</td><td>${esc(x.in_time)}</td><td>${x.out_time ? esc(x.out_time) : '<span class="down">—</span>'}</td><td class="num">${x.worked == null ? '—' : hrs(x.worked)}</td><td class="num"><b>${x.ot ? hrs(x.ot) + ' h' : ''}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No attendance this month.</td></tr>'}</tbody></table>
+   <p class="small muted" style="margin-top:10px">Standard day ${d.config.std} h (${esc(d.config.start)}–${esc(d.config.end)}). Overtime is counted in ${d.config.round_to}-minute blocks, from ${d.config.min_minutes} minutes.</p>`);
+}
+async function vMyOt() {
+  loading('myot'); if (!otF.month) otF.month = monthNow();
+  const d = await api('GET', `/api/overtime?month=${otF.month}`), p = d.people[0], C = d.config;
+  shell(`<div class="head"><div><h1>My overtime</h1><p class="muted">Office ${esc(C.start)}–${esc(C.end)}. Time after ${C.std} hours a day${C.weekend_all ? ', and all time on weekends and holidays,' : ''} counts as overtime.</p></div><div class="acts"><input type="month" id="otm" value="${otF.month}" style="width:auto;border-radius:999px"></div></div>
+  ${p ? `<div class="grid g4"><div class="card ktile"><h3>Overtime</h3><div class="num">${hrs(p.minutes)} h</div><div class="sub">${p.days} days</div></div><div class="card ktile"><h3>Weekend / holiday</h3><div class="num">${hrs(p.weekend_minutes)} h</div></div>
+   <div class="card ktile"><h3>${p.approved ? 'Approved pay' : 'Estimated pay'}</h3><div class="num" style="font-size:30px">${p.eligible && C.pay ? rs(p.approved ? p.approved.amount : p.amount) : '—'}</div><div class="sub">${!p.eligible ? 'Your role is not paid overtime' : p.approved ? 'In this month\'s payroll' : 'Waiting for HR approval'}</div></div>
+   <div class="card ktile"><h3>Days without check-out</h3><div class="num" style="color:${p.missing_out ? 'var(--bad)' : 'inherit'}">${p.missing_out}</div><div class="sub">Check out each day so your hours count</div></div></div>
+   <button class="btn ghost" id="otd" style="margin-top:14px">Day-by-day breakdown</button>` : '<div class="card"><p class="muted">No attendance this month.</p></div>'}`, 'myot');
+  $('#otm').onchange = e => { otF.month = e.target.value; vMyOt(); };
+  if ($('#otd')) $('#otd').onclick = () => otDays(p.id);
+}
+
+/* ======================= PROMOTIONS & INCREMENTS (July cycle) ======================= */
+let incF = { year: '', partner: '', status: '', fresh: false };
+const INCST = { draft: ['To recommend', 'grey'], recommended: ['Recommended', 'warn'], approved: ['Approved', ''], applied: ['Applied', 'ok'] };
+async function vIncrements() {
+  const nav = 'increments'; loading(nav);
+  const d = await api('GET', '/api/increments' + (incF.year ? '?year=' + incF.year : '')), c = incF.fresh ? null : d.cycle; incF.fresh = false;
+  if (!c) {
+    shell(`<div class="head"><div><h1>Promotions & increments</h1><p class="muted">Yearly cycle effective 1 July.</p></div></div>
+     ${d.can_open ? `<div class="card" style="max-width:640px"><h2>Open the July ${d.upcoming_year} cycle</h2><p class="muted">Everyone eligible gets a draft proposal. Each partner recommends a rating, increment and any promotion for their group; you approve; applying writes the 1 July salaries and issues letters.</p>
+      <form id="ocf" class="grid"><div class="grid g2"><label class="f">Cycle (effective 1 July)<input type="number" name="year" value="${d.upcoming_year}"></label><label class="f">Increment budget (% of payroll)<input type="number" step="0.5" name="budget_pct" value="10"></label>
+      <label class="f">Partners recommend by<input type="date" name="recommend_by" value="${d.upcoming_year}-06-10"></label><label class="f">Eligible if joined on or before<input type="date" name="eligible_before" value="${d.upcoming_year - 1}-12-31"></label></div>
+      <div class="sec">Guide % by rating (partners can change it per person)</div><div class="grid g3">${d.ratings.map(r => `<label class="f">${r}<input type="number" step="0.5" name="g_${r}" value="${d.guide[r]}"></label>`).join('')}</div>
+      <div class="actions"><span></span><button class="btn">Open cycle</button></div></form></div>` : '<div class="card"><p class="muted">No cycle is open yet. HR opens it before July.</p></div>'}`, nav);
+    if ($('#ocf')) $('#ocf').onsubmit = guard(async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const r = await api('POST', '/api/increments/cycles', { year: f.year, budget_pct: f.budget_pct, recommend_by: f.recommend_by, eligible_before: f.eligible_before, guide: Object.fromEntries(d.ratings.map(x => [x, +f['g_' + x]])) });
+      toast(`Cycle opened — ${r.eligible} people eligible`); incF.year = f.year; incF.fresh = false; vIncrements(); });
+    return;
+  }
+  const all = d.proposals, groups = [...new Set(all.map(p => p.partner))];
+  const list = all.filter(p => (!incF.partner || p.partner === incF.partner) && (!incF.status || p.status === incF.status));
+  const cur = all.reduce((a, p) => a + p.current_gross, 0), nw = all.reduce((a, p) => a + p.new_gross, 0), pct = cur ? (nw - cur) / cur * 100 : 0;
+  const cnt = k => all.filter(p => p.status === k).length, open = c.status === 'open';
+  const row = p => { const lock = !open || p.status === 'applied' || (p.status === 'approved' && !d.can_open);
+    return `<tr data-pid="${p.id}"><td data-l="Name"><div style="display:flex;gap:10px;align-items:center">${avatar(p.name, 'sm')}<div><b>${esc(p.name)}</b><div class="small muted">${esc(p.code || '')} · ${esc(p.sub)} · joined ${fdate(p.doj)}</div></div></div></td>
+    <td data-l="Designation">${esc(p.current_designation || '—')}${p.promote ? `<div class="small" style="color:var(--p)">→ ${esc(p.new_designation)}</div>` : ''}</td>
+    <td data-l="Rating">${lock ? esc(p.rating || '—') : `<select data-f="rating" style="min-width:150px"><option value="">Rate…</option>${d.ratings.map(r => `<option ${p.rating === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`}</td>
+    <td data-l="Increment %" class="num">${lock ? (p.inc_pct ?? '—') : `<input type="number" step="0.5" min="0" data-f="inc_pct" value="${p.inc_pct ?? ''}" style="width:78px;text-align:right">`}</td>
+    <td data-l="Gross now" class="num">${rs(p.current_gross)}</td><td data-l="New gross" class="num"><b>${rs(p.new_gross)}</b>${p.new_gross > p.current_gross ? `<div class="small up">+${rs(p.new_gross - p.current_gross)}</div>` : ''}</td>
+    <td data-l="Promotion">${lock ? (p.promote ? '✓' : '') : `<label class="chk"><input type="checkbox" data-f="promote" ${p.promote ? 'checked' : ''}>Promote</label><input data-f="new_designation" list="desigs" placeholder="New designation" value="${esc(p.promote ? p.new_designation : '')}" style="${p.promote ? '' : 'display:none;'}margin-top:4px;min-width:150px">`}</td>
+    <td data-l="Status"><span class="pill ${INCST[p.status][1]}">${INCST[p.status][0]}</span>${p.status === 'applied' ? `<div><a class="small" href="#incletter-${p.id}">Letter ${esc(p.letter_no)}</a></div>` : p.recommended_by ? `<div class="small muted">by ${esc(p.recommended_by)}</div>` : ''}</td>
+    ${d.can_open ? `<td>${['recommended', 'draft'].includes(p.status) && open ? `<input type="checkbox" class="isel" value="${p.id}" aria-label="Select">` : ''}</td>` : ''}</tr>`; };
+  shell(`<div class="head"><div><h1>Promotions & increments</h1><p class="muted">July ${c.year} cycle · effective ${fdate(c.effective_date)} · partners recommend by ${fdate(c.recommend_by)} · ${open ? '<span class="pill ok">Open</span>' : '<span class="pill grey">Closed</span>'}</p></div>
+   <div class="acts">${d.cycles.length > 1 ? `<select id="icy" style="width:auto;border-radius:999px">${d.cycles.map(x => `<option value="${x.year}" ${x.id === c.id ? 'selected' : ''}>July ${x.year}</option>`).join('')}</select>` : ''}${d.can_open && !d.cycles.some(x => x.year === d.upcoming_year) ? `<button class="btn ghost" id="newcy">Open July ${d.upcoming_year}</button>` : ''}${d.can_open ? `<button class="btn ghost" id="clcy">${open ? 'Close cycle' : 'Re-open'}</button>` : ''}</div></div>
+  <div class="grid g4"><div class="card ktile"><h3>Eligible</h3><div class="num" data-count="${all.length}">${all.length}</div><div class="sub">${cnt('draft')} to recommend · ${cnt('recommended')} recommended</div></div>
+   <div class="card ktile"><h3>Approved / applied</h3><div class="num">${cnt('approved')} / ${cnt('applied')}</div><div class="sub">${all.filter(p => p.promote).length} promotions proposed</div></div>
+   <div class="card ktile"><h3>Average increase</h3><div class="row2"><div><div class="num" style="color:${pct > c.budget_pct ? 'var(--bad)' : 'inherit'}">${pct.toFixed(1)}%</div><div class="sub">Budget ${c.budget_pct}%${pct > c.budget_pct ? ' — over budget' : ''}</div></div>${gauge(Math.min(1, pct / (c.budget_pct || 1)), 'of budget', pct > c.budget_pct ? 'var(--bad)' : 'var(--p)')}</div></div>
+   <div class="card ktile"><h3>Extra cost</h3><div class="num" style="font-size:28px">${rs(nw - cur)}</div><div class="sub">a month · ${rs((nw - cur) * 12)} a year</div></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"><div class="tabs sx">${[['', 'All groups'], ...groups.map(g => [g, g])].map(([k, t]) => `<button class="${incF.partner === k ? 'on' : ''}" data-ig="${esc(k)}">${esc(t)}</button>`).join('')}</div>
+   <div class="tabs sx">${[['', 'Any status'], ...Object.entries(INCST).map(([k, v]) => [k, v[0]])].map(([k, t]) => `<button class="${incF.status === k ? 'on' : ''}" data-is="${k}">${t} ${k ? cnt(k) : all.length}</button>`).join('')}</div></div>
+  <div class="card"><div class="cardhd" style="align-items:center;flex-wrap:wrap"><p class="small muted" style="margin:0">Guide: ${d.ratings.map(r => `${r} ${d.guide[r]}%`).join(' · ')}. Changes save as you go.</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${open ? `<button class="btn ghost sm" id="isub">Submit ${d.is_hr ? 'drafts as recommended' : 'my recommendations'}</button>` : ''}${d.can_open && open ? '<button class="btn sm ghost" id="iapp">Approve selected</button><button class="btn sm" id="iapply">Apply approved → 1 July payroll</button>' : ''}</div></div>
+   <datalist id="desigs">${d.designations.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+   <div class="scroll"><table class="stack inct"><thead><tr><th>Name</th><th>Designation</th><th>Rating</th><th class="num">Increment %</th><th class="num">Gross now</th><th class="num">New gross</th><th>Promotion</th><th>Status</th>${d.can_open ? '<th><input type="checkbox" id="iall" aria-label="Select all"></th>' : ''}</tr></thead><tbody>${list.map(row).join('') || '<tr><td colspan="9" class="muted">No one here.</td></tr>'}</tbody></table></div></div>`, nav);
+  countUp($('main'));
+  $$('[data-ig]').forEach(b => b.onclick = () => { incF.partner = b.dataset.ig; vIncrements(); });
+  $$('[data-is]').forEach(b => b.onclick = () => { incF.status = b.dataset.is; vIncrements(); });
+  if ($('#icy')) $('#icy').onchange = e => { incF.year = e.target.value; vIncrements(); };
+  if ($('#iall')) $('#iall').onchange = e => $$('.isel').forEach(x => x.checked = e.target.checked);
+  if ($('#newcy')) $('#newcy').onclick = () => { incF.fresh = true; vIncrements(); };
+  if ($('#clcy')) $('#clcy').onclick = () => ask(open ? 'Close this cycle? Recommendations can no longer be changed.' : 'Re-open this cycle?', async () => { await api('POST', `/api/increments/cycles/${c.id}/close`, { reopen: !open }); vIncrements(); }, open ? 'Close' : 'Re-open');
+  // save a row when anything in it changes
+  const bindRows = () => $$('tr[data-pid]:not([data-b])').forEach(tr => { tr.dataset.b = 1;
+    const save = async () => { const g = f => tr.querySelector(`[data-f="${f}"]`); if (!g('rating')) return;
+      const r = g('rating').value, pc = g('inc_pct');
+      if (r && pc.value === '' && d.guide[r] != null) pc.value = d.guide[r];
+      try { const p = await api('PUT', '/api/increments/proposals/' + tr.dataset.pid, { rating: r, inc_pct: pc.value, promote: g('promote').checked, new_designation: g('new_designation').value });
+        Object.assign(all.find(x => x.id === p.id), p); tr.outerHTML = row(all.find(x => x.id === p.id)); bindRows(); toast('Saved'); } catch (e) { toast(e.message); } };
+    tr.querySelectorAll('[data-f]').forEach(el => el.onchange = () => { if (el.dataset.f === 'promote') tr.querySelector('[data-f="new_designation"]').style.display = el.checked ? '' : 'none'; if (el.dataset.f !== 'promote' || !el.checked) save(); });
+  });
+  bindRows();
+  if ($('#isub')) $('#isub').onclick = () => { const ids = list.filter(p => p.status === 'draft').map(p => p.id); if (!ids.length) return toast('Nothing in draft');
+    ask(`Submit ${ids.length} recommendation${ids.length > 1 ? 's' : ''} to the HR Manager?`, async () => { const r = await api('POST', '/api/increments/submit', { ids }); toast(`${r.submitted} submitted`); vIncrements(); }, 'Submit'); };
+  if ($('#iapp')) $('#iapp').onclick = () => { const ids = $$('.isel:checked').map(x => +x.value); if (!ids.length) return toast('Tick the people to approve');
+    ask(`Approve ${ids.length} increment${ids.length > 1 ? 's' : ''}?`, async () => { await api('POST', '/api/increments/approve', { ids }); toast('Approved'); vIncrements(); }, 'Approve'); };
+  if ($('#iapply')) $('#iapply').onclick = () => { const n = cnt('approved'); if (!n) return toast('Approve some increments first');
+    ask(`Apply ${n} approved increment${n > 1 ? 's' : ''}? This writes new salaries effective ${fdate(c.effective_date)}, updates designations for promotions and issues letters.`, async () => { const r = await api('POST', '/api/increments/apply', { cycle_id: c.id }); toast(`Applied for ${r.applied} people`); vIncrements(); }, 'Apply'); };
+}
+async function vIncLetter(id) {
+  loading(PORTAL === 'admin' ? 'increments' : 'me');
+  const L = await api('GET', '/api/increments/letter/' + id), she = /female/i.test(L.gender || '');
+  shell(`<div class="noprint" style="margin-bottom:14px;display:flex;gap:8px"><button class="btn ghost" onclick="history.back()">‹ Back</button><button class="btn" onclick="window.print()">Print / save as PDF</button></div>
+  <div class="slip letter"><header><div class="mark" style="color:var(--p)"><i style="border-color:var(--p4);border-right-color:var(--p)"></i>${esc(L.firm)}</div><div class="small right">Ref: <b>${esc(L.letter_no)}</b><br>Date: ${longDate(L.applied_at.slice(0, 10))}</div></header>
+  <p><b>${esc(L.name)}</b><br>${esc(L.code || '')} · ${esc(L.current_designation || '')}</p><h2 style="margin:16px 0">${L.promote ? 'Promotion and salary increment' : 'Annual salary increment'} — July ${L.year}</h2>
+  <p>Dear ${she ? 'Ms.' : 'Mr.'} ${esc(L.name.split(' ').slice(-1)[0])},</p>
+  <p>Following the firm's annual performance review, we are pleased to inform you that ${L.promote ? `you have been promoted to <b>${esc(L.new_designation)}</b>, and ` : ''}your monthly gross salary has been revised from <b>${rs(L.current_gross)}</b> to <b>${rs(L.new_gross)}</b> (an increase of ${L.inc_pct}%), with effect from <b>${longDate(L.effective)}</b>.</p>
+  ${L.rating ? `<p>Your performance for the year was rated <b>${esc(L.rating)}</b>.</p>` : ''}<p>All other terms and conditions of your ${/trainee/i.test(L.category) ? 'training contract' : 'employment'} remain unchanged. The revised salary will be reflected in your payslip for July ${L.year}.</p>
+  <p>We appreciate your contribution and look forward to your continued commitment.</p>
+  <div class="sigbox"><p class="small muted" style="margin:0">For and on behalf of ${esc(L.firm)}</p><p style="margin:26px 0 0"><b>${esc(L.signed_by || 'HR Manager')}</b><br><span class="small">Human Resources</span></p></div></div>`, PORTAL === 'admin' ? 'increments' : 'me');
+}
+
 /* ======================= ROUTES ======================= */
 const X_ROUTES = {
   exits: id => vExits(id ? +id : null), exit: () => vMyExit(), exitclear: id => vExitClear(+id), exitletter: id => vExitLetter(id),
   timesheet: id => vTimesheet(id ? id.replace(/_/g, '-') : null), timesheets: () => vTimesheets(), tsapprove: () => vTimesheets('approve'), tsreport: () => vTimesheets('report'),
   trainees: id => vTrainees(id ? +id : null), articles: () => vTrainee(sid0()), cpd: id => vCpdAdmin(id ? +id : null), mycpd: () => vCpd(null),
+  increments: () => vIncrements(), incletter: id => vIncLetter(+id),
+  overtime: () => vOvertime(), teamot: () => vOvertime(), myot: () => vMyOt(),
   calendar: () => vCalendar(), news: () => vNews(), idcard: id => vIdCard(id), reports: () => vReports(), hrpack: () => vHrPack(),
   certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
 };
-const X_ADMIN = ['exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
-const X_EMP = ['exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
+const X_ADMIN = ['increments', 'incletter', 'overtime', 'exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
+const X_EMP = ['increments', 'incletter', 'teamot', 'myot', 'exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
 
 }

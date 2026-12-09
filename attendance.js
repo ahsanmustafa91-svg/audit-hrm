@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS attendance_requests(id SERIAL PRIMARY KEY, staff_id I
 CREATE INDEX IF NOT EXISTS attendance_date ON attendance(date);
 CREATE INDEX IF NOT EXISTS deployments_dates ON deployments(from_date, to_date);
 `;
-const DEFAULT_ATT = { start_time: '09:00', grace_min: 15, default_radius: 1000, max_accuracy: 1000, timezone: 'Asia/Karachi' };
+const DEFAULT_ATT = { start_time: '09:30', end_time: '18:30', day_hours: 9, grace_min: 15, default_radius: 1000, max_accuracy: 1000, timezone: 'Asia/Karachi' };
 const DEFAULT_SUBS = ['External Audit', 'Internal Audit', 'Advisory'];
 const OFFICE = { name: 'Head Office', address: '1st & 3rd Floor, Modern Motors House, Beaumont Road, Civil Lines, Karachi', lat: 24.845856, lng: 67.023893, map_url: 'https://share.google/CAAOpdnSb38jqXKaR' };
 
@@ -316,7 +316,8 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
   app.put('/api/attendance/settings', hr, wrap(async (req, res) => {
     const b = req.body || {};
     if (!/^\d{2}:\d{2}$/.test(b.start_time || '')) return bad(res, 'Office start time is required');
-    const v = { start_time: b.start_time, grace_min: Math.max(0, +b.grace_min || 0), default_radius: Math.min(20000, Math.max(50, +b.default_radius || 1000)), max_accuracy: Math.min(5000, Math.max(20, +b.max_accuracy || 1000)), timezone: 'Asia/Karachi' };
+    const prev = (await settings()).attendance || {};
+    const v = { ...prev, end_time: /^\d{2}:\d{2}$/.test(b.end_time || '') ? b.end_time : (prev.end_time || '18:30'), day_hours: Math.min(14, Math.max(4, +b.day_hours || prev.day_hours || 9)), start_time: b.start_time, grace_min: Math.max(0, +b.grace_min || 0), default_radius: Math.min(20000, Math.max(50, +b.default_radius || 1000)), max_accuracy: Math.min(5000, Math.max(20, +b.max_accuracy || 1000)), timezone: 'Asia/Karachi' };
     await q("INSERT INTO settings(key,value) VALUES('attendance',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify(v)]);
     await log(req.user, 'settings', null, 'attendance rules updated', JSON.stringify(v));
     res.json(v);

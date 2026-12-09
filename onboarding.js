@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS study_docs(id SERIAL PRIMARY KEY, title TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS study_reads(doc_id INT NOT NULL REFERENCES study_docs(id) ON DELETE CASCADE, staff_id INT NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
   read_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(doc_id, staff_id));
 `;
-const KINDS = ['Guide', 'Policy', 'Study material', 'Form / template', 'Exam support'];
+const KINDS = ['Manual', 'Guide', 'Policy', 'Study material', 'Form / template', 'Exam support'];
 
 module.exports = function register(app, { q, auth, wrap, bad, log, isHR, canApprove, allotCode, REG_TYPES, upload }) {
   const approver = auth('hrmanager');

@@ -78,6 +78,27 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     for (const r of await perOwner(`SELECT NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int mid, mu.name mname, count(*)::int n, max(now()::date - w.submitted_at::date)::int oldest FROM timesheet_weeks w JOIN staff s ON s.id=w.staff_id
       LEFT JOIN users mu ON mu.id=NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int WHERE w.status='submitted' GROUP BY 1,2`))
       add('Timesheets', { title: `${r.n} timesheet${r.n > 1 ? 's' : ''} to approve`, detail: r.oldest ? `Oldest ${r.oldest} day(s)` : 'Sent today', link: '#timesheets', overdue: r.oldest > 5, reminder: !!r.mid, owner: ownerOf(r) });
+    // July promotion & increment cycle
+    const mo = +t.slice(5, 7), upY = mo >= 7 ? +t.slice(0, 4) + 1 : +t.slice(0, 4);
+    const cyc = (await q("SELECT id, year, to_char(recommend_by,'YYYY-MM-DD') due, status FROM inc_cycles WHERE year=$1", [upY])).rows[0];
+    if (!cyc && mo >= 4 && mo <= 6) add('Increments', { title: `Open the July ${upY} promotion & increment cycle`, detail: 'Partners need time to recommend before 1 July', link: '#increments', needs_manager: true, overdue: mo === 6, owner: HRM });
+    if (cyc && cyc.status === 'open') {
+      for (const r of (await q(`SELECT pt.signatory_user_id uid, pu.name uname, pt.name pname, count(*)::int n FROM inc_proposals p JOIN staff s ON s.id=p.staff_id
+        LEFT JOIN partners pt ON pt.id = NULLIF(NULLIF(s.data->>'partner_id',''),'null')::int LEFT JOIN users pu ON pu.id=pt.signatory_user_id WHERE p.cycle_id=$1 AND p.status='draft' GROUP BY 1,2,3`, [cyc.id])).rows)
+        add('Increments', { title: `Increment recommendations: ${r.n} in ${r.pname || 'no partner group'}`, detail: `Due ${cyc.due}`, link: '#increments', overdue: cyc.due < t, reminder: !!r.uid, owner: r.uid ? { id: r.uid, name: r.uname, kind: 'person', role: 'Partner' } : HR });
+      const rec = (await q("SELECT count(*)::int n FROM inc_proposals WHERE cycle_id=$1 AND status='recommended'", [cyc.id])).rows[0].n;
+      if (rec) add('Increments', { title: `Approve ${rec} increment recommendation${rec > 1 ? 's' : ''}`, detail: `July ${cyc.year} cycle`, link: '#increments', needs_manager: true, owner: HRM });
+      const ap = (await q("SELECT count(*)::int n FROM inc_proposals WHERE cycle_id=$1 AND status='approved'", [cyc.id])).rows[0].n;
+      if (ap) add('Increments', { title: `Apply ${ap} approved increment${ap > 1 ? 's' : ''} to payroll`, detail: 'Writes the 1 July salaries and issues letters', link: '#increments', needs_manager: true, overdue: mo === 7, owner: HRM });
+    }
+    // last month's overtime waiting for approval (first 10 days of the month)
+    if (+t.slice(8, 10) <= 10) {
+      const lm = (await q("SELECT to_char(date_trunc('month', $1::date) - interval '1 month','YYYY-MM-DD') d, to_char(date_trunc('month', $1::date) - interval '1 month','Mon YYYY') l", [t])).rows[0];
+      const S2 = await settings(), dh = +(S2.attendance?.day_hours || 9);
+      const n = (await q(`SELECT count(DISTINCT a.staff_id)::int n FROM attendance a WHERE date_trunc('month', a.date) = $1::date AND a.out_at IS NOT NULL AND extract(epoch from (a.out_at - a.in_at))/3600 >= $2 + 0.5
+        AND NOT EXISTS (SELECT 1 FROM overtime_months o WHERE o.staff_id=a.staff_id AND o.month=$1::date)`, [lm.d, dh])).rows[0].n;
+      if (n) add('Payroll', { title: `Approve overtime for ${lm.l}`, detail: `${n} staff worked beyond ${dh} hours`, link: '#overtime', needs_manager: true, owner: HRM });
+    }
     // trainee training contracts ending / ended
     for (const r of (await q(`SELECT a.staff_id, to_char(a.end_date,'YYYY-MM-DD') e, (a.end_date - current_date)::int d, s.data->'personal'->>'name' name FROM articles a JOIN staff s ON s.id=a.staff_id
       WHERE s.status <> 'Left' AND a.end_date <= current_date + 90 ORDER BY a.end_date`)).rows)
@@ -158,6 +179,10 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       const n = ['handover', 'client_files'].filter(k => !e.clearance?.[k]?.done).length;
       if (n) add(T, { group: 'Team approvals', title: `Exit clearance: confirm handover — ${e.name}`, detail: `${n} item${n > 1 ? 's' : ''} · last day ${e.lwd}`, link: '#exitclear-' + e.id, overdue: e.lwd < t });
     }
+    // increment recommendations for a partner's group
+    const ic = (await q(`SELECT count(*)::int n, to_char(min(c.recommend_by),'YYYY-MM-DD') due, min(c.year) yr FROM inc_proposals p JOIN inc_cycles c ON c.id=p.cycle_id AND c.status='open' JOIN staff s ON s.id=p.staff_id
+      WHERE p.status='draft' AND NULLIF(NULLIF(s.data->>'partner_id',''),'null')::int IN (SELECT id FROM partners WHERE signatory_user_id=$1)`, [u.id])).rows[0];
+    if (ic.n) add(T, { group: 'Team approvals', title: `Recommend July ${ic.yr} increments for ${ic.n} people`, detail: `Due ${ic.due}`, link: '#increments', overdue: ic.due < t });
     // timesheets to approve (reporting head or partner)
     const tsn = (await q(`SELECT count(*)::int n FROM timesheet_weeks w JOIN staff s ON s.id=w.staff_id WHERE w.status='submitted' AND (NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int=$1
       OR NULLIF(NULLIF(s.data->>'partner_id',''),'null')::int IN (SELECT id FROM partners WHERE signatory_user_id=$1))`, [u.id])).rows[0].n;

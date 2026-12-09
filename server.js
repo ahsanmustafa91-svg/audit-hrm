@@ -375,7 +375,9 @@ const exitsMod = require('./exit')(app, { q, pool, auth, wrap, bad, log, setting
 const timesheets = require('./timesheets')(app, { q, auth, wrap, bad, log, isHR });
 const dev = require('./development')(app, { q, auth, wrap, bad, log, settings, isHR });
 const comms = require('./comms')(app, { q, auth, wrap, bad, log, settings, isHR, secret: SECRET, tasks });
-const reports = require('./reports')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev });
+const inc = require('./increments')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
+const ot = require('./overtime')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove });
+const reports = require('./reports')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev, ot });
 const onboarding = require('./onboarding')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove, allotCode, REG_TYPES, upload });
 require('./demo')(app, { q, pool, auth, wrap, bad, log, settings, bcrypt, payroll, attendance });
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -533,7 +535,9 @@ init(bcrypt).then(async () => {
   await q(require('./onboarding').SCHEMA);
   await lifecycle.init();
   await tasks.init();
-  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await reports.init();
+  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await reports.init(); await ot.init(); await inc.init();
+  const sd = require('./studydocs')(q, settings); const nd = await sd.seed(); if (nd) console.log(`Study pack: ${nd} standard documents added`);
+  app.post('/api/study/standard', auth('hrmanager'), wrap(async (req, res) => res.json({ updated: await sd.seed(true) })));
   // registration types replace the old 'trainee' category
   await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
   await q("UPDATE staff SET category='ca_trainee' WHERE category='trainee'");

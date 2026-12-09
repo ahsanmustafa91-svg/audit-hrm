@@ -3,7 +3,7 @@
    withdrawals, loans against PF recovered through payroll). */
 const ExcelJS = require('exceljs');
 
-module.exports = (app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev }) => {
+module.exports = (app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev, ot }) => {
   const SCHEMA = `
 CREATE TABLE IF NOT EXISTS pf_ledger(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFERENCES staff(id) ON DELETE CASCADE, date DATE NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('opening','profit','withdrawal','adjustment')), amount NUMERIC(14,2) NOT NULL, notes TEXT DEFAULT '', created_by INT, created_at TIMESTAMPTZ DEFAULT now());
@@ -26,7 +26,7 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
     const out = []; for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const s = d.toISOString().slice(0, 10); if (!wk.includes(d.getUTCDay()) && !hol.has(s)) out.push(s); }
     return out;
   }
-  const dayHours = async () => +((await settings()).attendance?.day_hours || 8);
+  const dayHours = async () => +((await settings()).attendance?.day_hours || 9);
 
   /* ---------- report builders: { title, columns:[[key,label,type]], rows } ---------- */
   const R = {
@@ -47,7 +47,9 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
         WHERE lr.status='Approved' AND lr.to_date >= $1 AND lr.from_date <= $2 AND extract(isodow from g) NOT IN (6,7) GROUP BY 1`, [from, end])).rows;
       const rows = staff.map(s => { const a = att.find(x => x.staff_id === s.id) || {}, l = lv.find(x => x.staff_id === s.id)?.n || 0, exp = wd.filter(d => !s.doj || d >= s.doj).length;
         return { code: s.code, name: s.name, sub: s.sub, working: exp, present: a.days || 0, late: a.late || 0, leave: l, absent: Math.max(0, exp - (a.days || 0) - l), hours: r2(a.hours || 0), overtime: r2(a.ot || 0) }; });
-      return { title: `Attendance ${month} — ${sc.label}`, columns: [['code', 'Code'], ['name', 'Name'], ['sub', 'Sub-section'], ['working', 'Working days', 'n'], ['present', 'Present', 'n'], ['late', 'Late', 'n'], ['leave', 'On leave', 'n'], ['absent', 'Absent', 'n'], ['hours', 'Hours', 'n'], ['overtime', `Overtime (>${dh}h/day)`, 'n']], rows };
+      const sh = await ot.sheet(u, month, p.partner), om = Object.fromEntries(sh.people.map(x => [x.code, x]));
+      rows.forEach(r => { const o = om[r.code]; r.overtime = o ? r2(o.minutes / 60) : 0; r.ot_amount = o ? o.amount : 0; });
+      return { title: `Attendance ${month} — ${sc.label}`, columns: [['code', 'Code'], ['name', 'Name'], ['sub', 'Sub-section'], ['working', 'Working days', 'n'], ['present', 'Present', 'n'], ['late', 'Late', 'n'], ['leave', 'On leave', 'n'], ['absent', 'Absent', 'n'], ['hours', 'Hours', 'n'], ['overtime', `Overtime hours (after ${dh} h; weekends in full)`, 'n'], ['ot_amount', 'Overtime pay', 'm']], rows, totals: true };
     },
     async leave(u, p) {
       const sc = await scope(u, p.partner); if (!sc) return null;
@@ -123,6 +125,8 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
     const lv = (await q(`SELECT lr.staff_id, count(*)::int n FROM leave_requests lr, generate_series(greatest(lr.from_date,$1::date), least(lr.to_date,$2::date), interval '1 day') g
       WHERE lr.status='Approved' AND lr.to_date >= $1 AND lr.from_date <= $2 GROUP BY 1`, [from, end])).rows;
     const ts = (await q(`SELECT staff_id, sum(hours)::float total, coalesce(sum(hours) FILTER (WHERE engagement_id IS NOT NULL),0)::float ch FROM timesheet_entries WHERE date BETWEEN $1 AND $2 GROUP BY 1`, [from, to])).rows;
+    const sh = await ot.sheet(u, month, p.partner), otm = Object.fromEntries(sh.people.map(x => [x.id, x.minutes / 60]));
+    att.forEach(a => a.ot = otm[a.staff_id] || 0);
     const subs = [...new Set(staff.map(s => s.sub))].sort();
     const rows = [...subs, 'Total'].map(sb => {
       const L = sb === 'Total' ? staff : staff.filter(s => s.sub === sb);
