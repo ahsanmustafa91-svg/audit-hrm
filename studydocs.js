@@ -148,7 +148,8 @@ module.exports = (q, settings) => ({
   async seed(force) {
     const S = await settings();
     if (S.study_seeded_v1 && !force) return 0;
-    const docs = await build(S); let n = 0;
+    console.log('Study pack: building documents…');
+    const docs = await build(S); let n = 0; console.log('Study pack: built', docs.map(d => d.bytes.length).join(','));
     for (const x of docs) {
       const ex = (await q('SELECT id FROM study_docs WHERE title=$1', [x.title])).rows[0];
       if (ex && !force) continue;

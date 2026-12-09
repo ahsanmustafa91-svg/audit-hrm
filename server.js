@@ -536,7 +536,9 @@ init(bcrypt).then(async () => {
   await lifecycle.init();
   await tasks.init();
   await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await reports.init(); await ot.init(); await inc.init();
-  const sd = require('./studydocs')(q, settings); const nd = await sd.seed(); if (nd) console.log(`Study pack: ${nd} standard documents added`);
+  const sd = require('./studydocs')(q, settings);
+  // build the standard study-pack PDFs after the server is up, so a slow instance never blocks startup
+  setTimeout(() => { const t0 = Date.now(); sd.seed().then(n => n && console.log(`Study pack: ${n} standard documents added in ${Date.now() - t0} ms`)).catch(e => console.error('Study pack documents failed:', e.message)); }, 3000);
   app.post('/api/study/standard', auth('hrmanager'), wrap(async (req, res) => res.json({ updated: await sd.seed(true) })));
   // registration types replace the old 'trainee' category
   await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
