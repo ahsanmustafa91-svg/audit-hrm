@@ -93,7 +93,8 @@ app.post('/api/logout', (req, res) => { res.clearCookie('hrm'); res.json({ ok: 1
 app.get('/api/me', auth(), wrap(async (req, res) => {
   const photo = req.user.staff_id ? (await q("SELECT id FROM files WHERE staff_id=$1 AND kind='photo' ORDER BY id DESC LIMIT 1", [req.user.staff_id])).rows[0]?.id || null : null;
   const category = req.user.staff_id ? (await q('SELECT category FROM staff WHERE id=$1', [req.user.staff_id])).rows[0]?.category || null : null;
-  res.json({ ...pubUser(req.user), photo, category });
+  const interviews = (await q('SELECT count(*)::int n FROM interviews WHERE $1 = ANY(interviewers)', [req.user.id]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
+  res.json({ ...pubUser(req.user), photo, category, interviews });
 }));
 app.post('/api/password', auth(), wrap(async (req, res) => {
   const { current, next } = req.body || {};
@@ -375,6 +376,7 @@ const exitsMod = require('./exit')(app, { q, pool, auth, wrap, bad, log, setting
 const timesheets = require('./timesheets')(app, { q, auth, wrap, bad, log, isHR });
 const dev = require('./development')(app, { q, auth, wrap, bad, log, settings, isHR });
 const comms = require('./comms')(app, { q, auth, wrap, bad, log, settings, isHR, secret: SECRET, tasks });
+const interviews = require('./interviews')(app, { q, auth, wrap, bad, log, upload, sendTo: comms.sendTo });
 const inc = require('./increments')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
 const ot = require('./overtime')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove });
 const reports = require('./reports')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev, ot });
@@ -535,7 +537,7 @@ init(bcrypt).then(async () => {
   await q(require('./onboarding').SCHEMA);
   await lifecycle.init();
   await tasks.init();
-  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await reports.init(); await ot.init(); await inc.init();
+  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await interviews.init(); await reports.init(); await ot.init(); await inc.init();
   const sd = require('./studydocs')(q, settings);
   // build the standard study-pack PDFs after the server is up, so a slow instance never blocks startup
   setTimeout(() => { const t0 = Date.now(); sd.seed().then(n => n && console.log(`Study pack: ${n} standard documents added in ${Date.now() - t0} ms`)).catch(e => console.error('Study pack documents failed:', e.message)); }, 3000);

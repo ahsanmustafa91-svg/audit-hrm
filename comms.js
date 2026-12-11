@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS push_log(user_id INT NOT NULL, key TEXT NOT NULL, sen
         }
         const list = isHR(u) ? (await tasks.compute(u)).filter(x => x.mine) : (await tasks.tasksFor(u)).tasks;
         for (const tk of list) {
-          if (/Mark your attendance|have not marked attendance/.test(tk.title)) continue;
+          if (/Mark your attendance|have not marked attendance|^Interview|^Give interview feedback|^Decide interview outcome/.test(tk.title)) continue;
           const key = 'task:' + crypto.createHash('sha1').update(tk.title).digest('hex').slice(0, 20);
           if (await once(u.id, key)) await sendTo(u.id, { title: tk.overdue ? 'Overdue: ' + tk.title : tk.title, body: tk.detail || 'Open the app to act on it.', url: (isHR(u) ? '/admin' : '/') + (tk.link || ''), tag: key });
         }

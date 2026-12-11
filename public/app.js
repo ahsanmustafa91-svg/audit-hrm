@@ -158,7 +158,7 @@ const IC = {
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
 const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
   attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
-  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', increments: 'badge', exits: 'arrow', exit: 'arrow', overtime: 'clock', teamot: 'clock', myot: 'clock', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet' };
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', increments: 'badge', exits: 'arrow', exit: 'arrow', overtime: 'clock', teamot: 'clock', myot: 'clock', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet', interviews: 'cal' };
 // initials avatar, tinted from the firm purples
 const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
 function avatar(name, cls = '', photo) {
@@ -169,7 +169,7 @@ function avatar(name, cls = '', photo) {
 function navItems() {
   const r = ME.role;
   if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
-    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['increments', 'Promotions & increments'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
+    { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['interviews', 'Interviews'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['increments', 'Promotions & increments'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
     { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['overtime', 'Overtime'], ['timesheets', 'Timesheets'], ['calendar', 'Team calendar'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
     { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['pf', 'Provident fund'], ['claims', 'Reimbursements']] },
     { k: 'rep', t: 'Reports', i: 'form', items: [['reports', 'Reports & exports'], ['hrpack', 'Monthly HR pack']] },
@@ -178,15 +178,15 @@ function navItems() {
   const pd = PARTNER.length ? [['partner', 'Partner dashboard']] : [];
   const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['teamot', 'Team overtime'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
   const rpt = PARTNER.length ? [['increments', 'Promotions & increments'], ['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
-  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...rpt, ['news', 'Announcements']] }];
+  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...(ME.interviews ? [['interviews', 'My interviews']] : []), ...rpt, ['news', 'Announcements']] }];
   const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
-  const mine = [['myot', 'My overtime'], ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
+  const mine = [['myot', 'My overtime'], ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ...(ME.interviews ? [['interviews', 'My interviews']] : []), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
   const team = [...lead, ...(LIFE.tasks.length || r === 'manager' ? [['reviews', 'Reviews & signing']] : []), ...rpt];
   return [...main, ...(team.length ? [{ k: 'team', t: 'Team', i: 'team', items: team }] : []), { k: 'more', t: 'More', i: 'grid', items: mine }];
 }
 const flatNav = () => navItems().flatMap(x => Array.isArray(x) ? [x] : x.items);
 // keep routes that live "inside" a section highlighted on that section
-const NAVALIAS = { incletter: PORTAL === 'admin' ? 'increments' : 'me', exitletter: PORTAL === 'admin' ? 'exits' : 'exit', exitclear: 'exit', salcert: 'certs', taxcert: 'certs', edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
+const NAVALIAS = { interview: 'interviews', incletter: PORTAL === 'admin' ? 'increments' : 'me', exitletter: PORTAL === 'admin' ? 'exits' : 'exit', exitclear: 'exit', salcert: 'certs', taxcert: 'certs', edit: 'staff', review: 'onboard', case: PORTAL === 'admin' ? 'confirm' : 'reviews', letter: PORTAL === 'admin' ? 'confirm' : 'me', slip: PORTAL === 'admin' ? 'payroll' : 'payslips', slips: 'payroll', pstaff: 'payroll', taxst: 'payroll', attstaff: 'attendance', card: PORTAL === 'admin' ? 'staff' : 'me', pfc: 'mytasks' };
 const ADMIN_ROUTES = ['dash', 'new', 'staff', 'edit', 'leave', 'payroll', 'claims', 'settings', 'slip', 'card', 'slips', 'pstaff', 'taxst', 'attendance', 'clients', 'attstaff', 'onboard', 'review', 'studypack', 'confirm', 'case', 'letter', 'tasks', 'partners'];
 const EMP_ROUTES = ['partner', 'mytasks', 'reviews', 'case', 'letter', 'pfc', 'study', 'attend', 'teamatt', 'attstaff', 'card', 'home', 'myleave', 'myclaims', 'payslips', 'me', 'slip', 'my', 'approvals', 'team', 'staff'];
 function shell(inner, cur) {
@@ -208,7 +208,7 @@ function shell(inner, cur) {
   // one dropdown open at a time; close on outside click
   $$('details.dd').forEach(d => d.addEventListener('toggle', () => { if (d.open) $$('details.dd').forEach(o => o !== d && (o.open = false)); }));
   $$('.inst-btn').forEach(b => b.onclick = installApp);
-  if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity; $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
+  if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity + (TASKN.notices || 0); $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
   if (PORTAL !== 'admin') { paintMyCount(); startMyPolling(); }
   $('#out').onclick = async () => { await api('POST', '/api/logout'); ME = null; history.replaceState(null, '', location.pathname); render(); };
   $('#chpw').onclick = forceChange;
@@ -723,11 +723,11 @@ const rateInputs = (name, criteria) => `<table class="rate"><thead><tr><th></th>
 const rateView = r => `<table><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num"><b>${v}</b>/5 <span class="small muted">${RATE[v] || ''}</span></td></tr>`).join('')}</tbody></table>`;
 let LIFE = { tasks: [], mine: null };
 async function loadLife() { try { LIFE = await api('GET', '/api/lifecycle/my'); } catch { LIFE = { tasks: [], mine: null }; } await loadMyTasks(); }
-let MYT = { tasks: [], waiting: [] }, myTimer = null;
+let MYT = { tasks: [], waiting: [], notices: [] }, myTimer = null;
 async function loadMyTasks() { try { MYT = await api('GET', '/api/tasks/mine'); } catch { MYT = { tasks: [], waiting: [] }; } paintMyCount(); }
 function paintMyCount() {
   if (PORTAL === 'admin') return;
-  const n = MYT.tasks.length, over = MYT.tasks.some(t => t.overdue);
+  const n = MYT.tasks.length + (MYT.notices || []).filter(x => !x.read_at).length, over = MYT.tasks.some(t => t.overdue);
   $$('.mcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', over); });
   document.title = (n ? `(${n}) ` : '') + 'Employee Portal';
 }
@@ -743,8 +743,8 @@ function myTaskHtml(d, opts = {}) {
 async function vMyTasks() {
   loading('mytasks');
   await loadLife();
-  shell(`<div class="head"><div><h1>My tasks</h1><p class="muted">Everything waiting for you to act on, and where your own requests are. Shown here only, no emails are sent.</p></div></div>${myTaskHtml(MYT)}`, 'mytasks');
-  paintMyCount();
+  shell(`<div class="head"><div><h1>My tasks</h1><p class="muted">Everything waiting for you to act on, and where your own requests are. Shown here only, no emails are sent.</p></div></div>${noticeHtml(MYT.notices)}${myTaskHtml(MYT)}`, 'mytasks');
+  paintMyCount(); wireNotices(vMyTasks);
 }
 
 function letterHtml(c) {
@@ -879,12 +879,12 @@ let TASKN = { tasks: 0, overdue: 0, new_activity: 0 }, taskTab = 'tasks', taskTi
 async function refreshTaskCount() {
   if (PORTAL !== 'admin' || !isHR()) return;
   try { TASKN = await api('GET', '/api/tasks/count'); } catch { return; }
-  const n = TASKN.tasks + TASKN.new_activity;
+  const n = TASKN.tasks + TASKN.new_activity + (TASKN.notices || 0);
   $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); });
   document.title = (n ? `(${n}) ` : '') + 'HR Admin';
 }
 function startTaskPolling() { if (taskTimer || PORTAL !== 'admin' || !isHR()) return; refreshTaskCount(); taskTimer = setInterval(refreshTaskCount, 60000); }
-const actLink = a => a.entity === 'staff' ? `#staff-${a.entity_id}` : a.entity === 'leave' ? '#leave' : a.entity === 'reimbursement' ? '#claims' : a.entity === 'payroll' && a.entity_id ? `#payroll-${a.entity_id}` : a.entity === 'attendance' ? '#attendance' : '#dash';
+const actLink = a => a.entity === 'interview' ? `#interview-${a.entity_id}` : a.entity === 'staff' ? `#staff-${a.entity_id}` : a.entity === 'leave' ? '#leave' : a.entity === 'reimbursement' ? '#claims' : a.entity === 'payroll' && a.entity_id ? `#payroll-${a.entity_id}` : a.entity === 'attendance' ? '#attendance' : '#dash';
 async function vTasks() {
   loading('tasks');
   const d = await api('GET', '/api/tasks');
@@ -902,7 +902,8 @@ async function vTasks() {
        || '<div class="card"><p class="muted">Nothing pending. All caught up.</p></div>')
     : `<div class="card tasklist">${d.activity.map(a => `<a class="task ${a.new ? 'new' : ''}" href="${actLink(a)}"><div><b>${esc(a.user_name || 'System')}</b> — ${esc(a.action)}${a.detail ? `<div class="small muted">${esc(a.detail)}</div>` : ''}</div><div class="tags"><span class="small muted nowrap">${fmtT(a.at)}</span>${a.new ? '<span class="pill">New</span>' : ''}</div></a>`).join('') || '<p class="muted">No activity in the last 30 days.</p>'}</div>`;
   shell(`<div class="head"><div><h1>Pending tasks</h1><p class="muted">Everything pending across the firm and who it is with. Shown here only, no emails are sent. ${d.counts.overdue ? `<b style="color:var(--bad)">${d.counts.overdue} overdue.</b>` : ''}</p></div></div>
-  <div class="tabs" style="margin-bottom:6px;max-width:620px"><button class="${taskTab === 'tasks' ? 'on' : ''}" data-tt="tasks">Pending tasks (${d.counts.tasks})</button><button class="${taskTab === 'who' ? 'on' : ''}" data-tt="who">By person</button><button class="${taskTab === 'act' ? 'on' : ''}" data-tt="act">Recent activity${d.counts.new_activity ? ` (${d.counts.new_activity} new)` : ''}</button></div>${body}`, 'tasks');
+  <div class="tabs" style="margin-bottom:6px;max-width:620px"><button class="${taskTab === 'tasks' ? 'on' : ''}" data-tt="tasks">Pending tasks (${d.counts.tasks})</button><button class="${taskTab === 'who' ? 'on' : ''}" data-tt="who">By person</button><button class="${taskTab === 'act' ? 'on' : ''}" data-tt="act">Recent activity${d.counts.new_activity ? ` (${d.counts.new_activity} new)` : ''}</button></div>${taskTab === 'tasks' ? noticeHtml(d.notices) : ''}${body}`, 'tasks');
+  wireNotices(() => { refreshTaskCount(); vTasks(); });
   $$('[data-tt]').forEach(b => b.onclick = () => { taskTab = b.dataset.tt; vTasks(); });
   $$('[data-own]').forEach(tr => tr.onclick = () => $$('main h2')[+tr.dataset.own]?.scrollIntoView({ behavior: 'smooth' }));
   if (taskTab === 'act' && d.counts.new_activity) { await api('POST', '/api/tasks/seen'); refreshTaskCount(); }
@@ -2453,6 +2454,110 @@ async function vIncLetter(id) {
   <div class="sigbox"><p class="small muted" style="margin:0">For and on behalf of ${esc(L.firm)}</p><p style="margin:26px 0 0"><b>${esc(L.signed_by || 'HR Manager')}</b><br><span class="small">Human Resources</span></p></div></div>`, PORTAL === 'admin' ? 'increments' : 'me');
 }
 
+/* ======================= INTERVIEWS & NOTIFICATIONS ======================= */
+const IV_MODES = ['In person', 'Online', 'Phone'], IV_CATS = ['CA Trainee', 'ACCA Trainee', 'Employee', 'Other'], IV_RECS = ['Hire', 'Next round', 'Hold', 'Reject'], IV_OUT = ['Selected', 'Next round', 'On hold', 'Rejected', 'No show'];
+const IV_REM = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [1440, '1 day'], [2880, '2 days']];
+const remText = m => (IV_REM.find(r => r[0] === m) || [0, m % 1440 === 0 ? m / 1440 + ' days' : m % 60 === 0 ? m / 60 + ' hours' : m + ' minutes'])[1];
+const pkParts = ts => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).map(x => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+const ivState = i => i.status === 'cancelled' ? '<span class="pill grey">Cancelled</span>' : i.status === 'done' ? `<span class="pill ${i.outcome === 'Selected' ? 'ok' : i.outcome === 'Rejected' || i.outcome === 'No show' ? 'bad' : ''}">${esc(i.outcome)}</span>`
+  : new Date(i.scheduled_at) > Date.now() ? '<span class="pill">Upcoming</span>' : i.panel.every(p => p.feedback) ? '<span class="pill warn">Outcome due</span>' : '<span class="pill warn">Feedback due</span>';
+const ivWhere = i => i.mode === 'In person' ? (i.venue || 'In person') : i.mode + (i.venue ? ' · ' + i.venue : '');
+
+function noticeHtml(list) {
+  if (!list?.length) return '';
+  const un = list.filter(n => !n.read_at).length;
+  return `<div class="card tasklist notices" style="margin-bottom:6px"><div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px 6px"><h2 style="margin:0">Notifications${un ? ` <span class="pill">${un} new</span>` : ''}</h2>${un ? '<button class="btn sm ghost" data-nall>Mark all read</button>' : ''}</div>
+  ${list.map(n => `<a class="task ${n.read_at ? '' : 'new'}" href="${n.link || '#'}" data-nid="${n.id}"><div><b>${esc(n.title)}</b><div class="small muted">${esc(n.body || '')}</div></div><div class="tags"><span class="small muted nowrap">${fmtT(n.created_at)}</span>${n.read_at ? '' : '<span class="pill">New</span>'}</div></a>`).join('')}</div>`;
+}
+function wireNotices(after) {
+  $$('[data-nid]').forEach(a => a.addEventListener('click', () => api('POST', '/api/notices/read', { id: +a.dataset.nid }).then(after).catch(() => {})));
+  const all = $('[data-nall]'); if (all) all.onclick = guard(async () => { await api('POST', '/api/notices/read', {}); after(); });
+}
+
+async function ivForm(i, done) {
+  const ppl = await api('GET', '/api/interviews/people'), on = new Set(i?.interviewers || []), pk = i ? pkParts(i.scheduled_at) : { date: today(), time: '11:00' };
+  const rem = new Set(i?.remind_before || [1440, 60]), custom = [...rem].filter(m => !IV_REM.some(r => r[0] === m));
+  modal(`<h2>${i ? 'Edit / reschedule interview' : 'Schedule an interview'}</h2><form id="ivf" class="grid">
+   <div class="sec">Candidate</div>
+   <div class="grid g2"><label class="f">Name<input name="candidate" required value="${esc(i?.candidate || '')}"></label><label class="f">Position applied for<input name="position" value="${esc(i?.position || '')}" placeholder="e.g. Audit Senior"></label>
+   <label class="f">Phone<input name="phone" value="${esc(i?.phone || '')}"></label><label class="f">Email<input name="email" type="email" value="${esc(i?.email || '')}"></label>
+   <label class="f">Type<select name="category">${IV_CATS.map(c => `<option ${(i?.category || 'Employee') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="f">Round<input name="round" value="${esc(i?.round || '1st interview')}" list="ivrounds"><datalist id="ivrounds"><option>1st interview</option><option>2nd interview</option><option>Technical test</option><option>Partner interview</option><option>Final interview</option></datalist></label></div>
+   <label class="f">CV (optional, PDF or Word, up to 5 MB)${i?.has_cv ? ` <span class="small muted">— ${esc(i.cv_name)} attached; choose a file to replace it</span>` : ''}<input type="file" name="cv" accept=".pdf,.doc,.docx,image/*"></label>
+   <div class="sec">When and where</div>
+   <div class="grid g3"><label class="f">Date<input type="date" name="date" required value="${pk.date}"></label><label class="f">Time<input type="time" name="time" required value="${pk.time}"></label><label class="f">Duration<select name="duration_min">${[15, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${(i?.duration_min || 30) === m ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' hr' + (m > 60 ? 's' : '')}</option>`).join('')}</select></label></div>
+   <div class="grid g2"><label class="f">How<select name="mode">${IV_MODES.map(c => `<option ${(i?.mode || 'In person') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="f">Venue or meeting link<input name="venue" value="${esc(i?.venue || '')}" placeholder="e.g. Conference room 2 / Teams link"></label></div>
+   <div class="sec">Interviewers <span class="small muted">— anyone with an ID; each gets a notification and a pending task</span></div>
+   <input type="search" id="ivq" placeholder="Search by name, designation or section" style="margin-bottom:6px">
+   <div id="ivp" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px">${ppl.map(p => `<label class="chk" style="display:flex;gap:8px;padding:4px 0" data-s="${esc((p.name + ' ' + (p.designation || '') + ' ' + (p.section || '') + ' ' + (p.code || '')).toLowerCase())}"><input type="checkbox" name="iv" value="${p.id}" ${on.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b> <span class="small muted">${esc([p.designation || ROLES[p.role], p.section].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>
+   <div class="sec">Reminder to the interviewers <span class="small muted">— sent before the interview time, in the app and to phones</span></div>
+   <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${IV_REM.map(([m, t]) => `<label class="chk"><input type="checkbox" name="rem" value="${m}" ${rem.has(m) ? 'checked' : ''}>${t} before</label>`).join('')}</div>
+   <label class="f" style="max-width:300px">Or a custom time before (minutes)<input type="number" name="remc" min="5" max="10080" step="5" value="${custom[0] || ''}" placeholder="e.g. 45"></label>
+   <label class="f">Notes for the interviewers<textarea name="notes" rows="3" placeholder="What to assess, documents to bring…">${esc(i?.notes || '')}</textarea></label>
+   <p class="err" id="ive"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">${i ? 'Save and notify' : 'Schedule and notify'}</button></div></form>`, (m, close) => {
+    m.querySelector('#ivq').oninput = e => { const v = e.target.value.toLowerCase().trim(); m.querySelectorAll('#ivp [data-s]').forEach(l => l.style.display = !v || l.dataset.s.includes(v) ? '' : 'none'); };
+    m.querySelector('#ivf').onsubmit = async e => {
+      e.preventDefault(); const f = e.target, fd = new FormData();
+      const rems = [...f.querySelectorAll('[name=rem]:checked')].map(x => +x.value); if (+f.remc.value) rems.push(+f.remc.value);
+      if (i) fd.append('id', i.id);
+      for (const k of ['candidate', 'position', 'phone', 'email', 'category', 'round', 'date', 'time', 'duration_min', 'mode', 'venue', 'notes']) fd.append(k, f[k].value);
+      fd.append('interviewers', JSON.stringify([...f.querySelectorAll('[name=iv]:checked')].map(x => +x.value))); fd.append('remind_before', JSON.stringify(rems));
+      if (f.cv.files[0]) fd.append('cv', f.cv.files[0]);
+      try { const r = await api('POST', '/api/interviews', fd, true); close(); toast(i ? 'Saved — interviewers notified of any change' : 'Interview scheduled — interviewers notified'); done(r.id); } catch (er) { m.querySelector('#ive').textContent = er.message; }
+    };
+  });
+}
+
+let ivTab = 'up';
+async function vInterviews() {
+  const nav = 'interviews'; loading(nav);
+  const admin = adminUI(), rows = await api('GET', admin ? '/api/interviews' : '/api/interviews/mine'), now = Date.now();
+  const up = rows.filter(i => i.status === 'scheduled' && new Date(i.scheduled_at) > now), due = rows.filter(i => i.status === 'scheduled' && new Date(i.scheduled_at) <= now), closed = rows.filter(i => i.status !== 'scheduled');
+  const list = { up, due, closed }[ivTab];
+  const row = i => `<tr class="click" data-go="#interview-${i.id}"><td><b>${esc(i.candidate)}</b><div class="small muted">${esc([i.position, i.category].filter(Boolean).join(' · '))}</div></td><td class="nowrap">${esc(i.when_text)}<div class="small muted">${esc(i.round || '')}</div></td><td class="small">${esc(ivWhere(i))}</td>
+   <td class="small">${i.panel.map(p => `${esc(p.name)}${p.feedback ? ' ✓' : ''}`).join(', ')}</td><td>${ivState(i)}</td></tr>`;
+  shell(`<div class="head"><div><h1>${admin ? 'Interviews' : 'My interviews'}</h1><p class="muted">${admin ? 'Schedule interviews with anyone in the firm. Interviewers get a notification and a pending task now, and reminders at the times you choose. After the interview they give feedback and the HR Manager records the outcome.' : 'Interviews you are on the panel for. You will get a reminder before each one, and a request for feedback after it.'}</p></div>
+   ${admin && canApprove() ? '<div class="acts"><button class="btn" id="ivn">+ Schedule interview</button></div>' : ''}</div>
+   <div class="tabs" style="margin-bottom:10px;max-width:560px"><button class="${ivTab === 'up' ? 'on' : ''}" data-it="up">Upcoming (${up.length})</button><button class="${ivTab === 'due' ? 'on' : ''}" data-it="due">${admin ? 'Feedback / outcome due' : 'Feedback due'} (${due.length})</button><button class="${ivTab === 'closed' ? 'on' : ''}" data-it="closed">Closed (${closed.length})</button></div>
+   <div class="card scroll"><table class="stack"><thead><tr><th>Candidate</th><th>When</th><th>Where</th><th>Interviewers</th><th>Status</th></tr></thead><tbody>${list.map(row).join('') || '<tr><td colspan="5" class="muted">Nothing here.</td></tr>'}</tbody></table></div>`, nav);
+  $$('[data-it]').forEach(b => b.onclick = () => { ivTab = b.dataset.it; vInterviews(); });
+  $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
+  if ($('#ivn')) $('#ivn').onclick = () => ivForm(null, id => location.hash = '#interview-' + id);
+}
+
+async function vInterview(id) {
+  const nav = 'interviews'; loading(nav);
+  const i = await api('GET', '/api/interviews/' + id), started = new Date(i.scheduled_at) <= Date.now(), open = i.status === 'scheduled';
+  const me = i.panel.find(p => p.id === ME.id), mgr = i.can_schedule && adminUI();
+  const fbView = p => p.feedback?.rating ? `<div><b>${'★'.repeat(p.feedback.rating)}${'☆'.repeat(5 - p.feedback.rating)}</b> <span class="pill ${p.feedback.recommendation === 'Hire' ? 'ok' : p.feedback.recommendation === 'Reject' ? 'bad' : 'warn'}">${esc(p.feedback.recommendation)}</span> <span class="small muted">${fmtT(p.feedback.at)}</span>
+    ${p.feedback.strengths ? `<div class="small"><b>Strengths:</b> ${esc(p.feedback.strengths)}</div>` : ''}${p.feedback.concerns ? `<div class="small"><b>Concerns:</b> ${esc(p.feedback.concerns)}</div>` : ''}</div>` : p.feedback?.given ? '<span class="pill ok">Feedback given</span>' : `<span class="pill ${started && open ? 'warn' : 'grey'}">${started && open ? 'Feedback pending' : 'Not yet'}</span>`;
+  const canFb = i.am_interviewer && open && started;
+  shell(`<div class="noprint" style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="#interviews">‹ Interviews</a>${mgr && open ? '<button class="btn soft" id="ive2">Edit / reschedule</button><button class="btn ghost" id="ivc">Cancel interview</button>' : ''}</div>
+  <div class="head"><div><h1>${esc(i.candidate)}</h1><p class="muted">${esc([i.position, i.category, i.round].filter(Boolean).join(' · '))}</p></div><div>${ivState(i)}</div></div>
+  <div class="grid g2">
+   <div class="card"><h2>Details</h2><dl><dt>When</dt><dd><b>${esc(i.when_text)}</b> · ${i.duration_min} min</dd><dt>Where</dt><dd>${/^https?:\/\//.test(i.venue) ? `${esc(i.mode)} · <a href="${esc(i.venue)}" target="_blank" rel="noopener">Join link</a>` : esc(ivWhere(i))}</dd>
+    ${i.phone || i.email ? `<dt>Contact</dt><dd>${esc([i.phone, i.email].filter(Boolean).join(' · '))}</dd>` : ''}<dt>CV</dt><dd>${i.has_cv ? `<a href="/api/interviews/${i.id}/cv" target="_blank" rel="noopener">${esc(i.cv_name)}</a>` : '<span class="muted">Not attached</span>'}</dd>
+    <dt>Reminders</dt><dd>${i.remind_before.length ? i.remind_before.map(m => remText(m) + ' before').join(', ') : '<span class="muted">None</span>'}</dd><dt>Scheduled by</dt><dd>${esc(i.created_name || '—')} · ${fmtT(i.created_at)}</dd></dl>
+    ${i.notes ? `<div class="sec">Notes for interviewers</div><p style="white-space:pre-wrap;margin:4px 0">${esc(i.notes)}</p>` : ''}
+    ${i.status === 'cancelled' ? `<p class="errs">Cancelled${i.cancel_reason ? ': ' + esc(i.cancel_reason) : ''}</p>` : ''}${i.status === 'done' ? `<div class="sec">Outcome</div><p><b>${esc(i.outcome)}</b>${i.outcome_note ? ' — ' + esc(i.outcome_note) : ''}</p>` : ''}</div>
+   <div class="card"><h2>Interview panel</h2><div class="tasklist">${i.panel.map(p => `<div class="task" style="cursor:default"><div style="display:flex;gap:10px;align-items:flex-start">${avatar(p.name)}<div><b>${esc(p.name)}</b>${p.id === ME.id ? ' <span class="small muted">(you)</span>' : ''}<div class="small muted">${esc(p.designation || ROLES[p.role] || '')}</div>${fbView(p)}</div></div></div>`).join('')}</div></div>
+  </div>
+  ${canFb ? `<div class="card" style="max-width:760px"><h2>${me?.feedback ? 'Update your feedback' : 'Your feedback'}</h2><form id="fbf" class="grid">
+    <div class="f">Overall rating<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">${[5, 4, 3, 2, 1].map(v => `<label class="chk"><input type="radio" name="rating" value="${v}" required ${me?.feedback?.rating === v ? 'checked' : ''}>${v} — ${RATE[v]}</label>`).join('')}</div></div>
+    <label class="f">Recommendation<select name="recommendation" required><option value="">Choose…</option>${IV_RECS.map(r => `<option ${me?.feedback?.recommendation === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label class="f">Strengths<textarea name="strengths" rows="3">${esc(me?.feedback?.strengths || '')}</textarea></label><label class="f">Concerns<textarea name="concerns" rows="3">${esc(me?.feedback?.concerns || '')}</textarea></label>
+    <p class="err" id="fbe"></p><div class="actions"><span></span><button class="btn">Submit feedback</button></div></form></div>` : i.am_interviewer && open && !started ? '<div class="card muted">You can give your feedback here once the interview starts.</div>' : ''}
+  ${mgr && open && started ? `<div class="card" style="max-width:760px"><h2>Record the outcome</h2>${i.panel.every(p => p.feedback) ? '' : '<p class="small" style="color:var(--warn)">Some interviewers have not given feedback yet.</p>'}<form id="ocf" class="grid g2">
+    <label class="f">Outcome<select name="outcome" required><option value="">Choose…</option>${IV_OUT.map(o => `<option>${o}</option>`).join('')}</select></label><label class="f">Note (optional)<input name="note" placeholder="e.g. Offer at Rs …, joining 1 Feb"></label>
+    <p class="err" id="oce"></p><div class="actions"><span></span><button class="btn">Close interview</button></div></form>${'<p class="small muted">For a selected candidate, add them as a new entrant (People › New entrant) or send them the self-registration link.</p>'}</div>` : ''}`, nav);
+  if ($('#ive2')) $('#ive2').onclick = () => ivForm(i, () => vInterview(id));
+  if ($('#ivc')) $('#ivc').onclick = () => modal(`<h2>Cancel interview</h2><p>The interviewers will be notified.</p><label class="f">Reason (optional)<input id="ivr"></label><div class="actions"><button class="btn ghost" data-close>Back</button><button class="btn danger" id="ivy">Cancel interview</button></div>`,
+    (m, close) => m.querySelector('#ivy').onclick = guard(async () => { await api('POST', `/api/interviews/${i.id}/cancel`, { reason: m.querySelector('#ivr').value }); close(); toast('Cancelled — interviewers notified'); vInterview(id); }));
+  if ($('#fbf')) $('#fbf').onsubmit = async e => { e.preventDefault(); const f = e.target;
+    try { await api('POST', `/api/interviews/${i.id}/feedback`, { rating: +f.querySelector('[name=rating]:checked')?.value, recommendation: f.recommendation.value, strengths: f.strengths.value, concerns: f.concerns.value }); toast('Feedback saved'); loadMyTasks(); vInterview(id); } catch (er) { $('#fbe').textContent = er.message; } };
+  if ($('#ocf')) $('#ocf').onsubmit = async e => { e.preventDefault(); const f = e.target;
+    try { await api('POST', `/api/interviews/${i.id}/outcome`, { outcome: f.outcome.value, note: f.note.value }); toast('Outcome recorded'); vInterview(id); } catch (er) { $('#oce').textContent = er.message; } };
+}
+
 /* ======================= ROUTES ======================= */
 const X_ROUTES = {
   exits: id => vExits(id ? +id : null), exit: () => vMyExit(), exitclear: id => vExitClear(+id), exitletter: id => vExitLetter(id),
@@ -2461,9 +2566,9 @@ const X_ROUTES = {
   increments: () => vIncrements(), incletter: id => vIncLetter(+id),
   overtime: () => vOvertime(), teamot: () => vOvertime(), myot: () => vMyOt(),
   calendar: () => vCalendar(), news: () => vNews(), idcard: id => vIdCard(id), reports: () => vReports(), hrpack: () => vHrPack(),
-  certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
+  interviews: () => vInterviews(), interview: id => vInterview(+id), certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
 };
-const X_ADMIN = ['increments', 'incletter', 'overtime', 'exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
-const X_EMP = ['increments', 'incletter', 'teamot', 'myot', 'exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
+const X_ADMIN = ['interviews', 'interview', 'increments', 'incletter', 'overtime', 'exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
+const X_EMP = ['interviews', 'interview', 'increments', 'incletter', 'teamot', 'myot', 'exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
 
 }

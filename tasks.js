@@ -4,7 +4,7 @@ items flagged as reminders. Recent activity comes from the audit log; items newe
 
 const EVENTS = ['joiner registered', 'record updated', 'status → Submitted', 'onboarding approved', 'form returned for changes', 'probation completion form submitted',
   'assignment appraisal submitted', 'confirmation approved — letter sent to partner', 'confirmation letter signed — employee confirmed', 'provident fund consent signed',
-  'probation review started', 'applied', 'submitted', 'correction requested', 'sent for approval', 'approved', 'marked paid', 'registration step done', 'probation cleared — registration started'];
+  'probation review started', 'interview scheduled', 'interview feedback given', 'applied', 'submitted', 'correction requested', 'sent for approval', 'approved', 'marked paid', 'registration step done', 'probation cleared — registration started'];
 
 const todayPK = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
 const nowTimePK = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
@@ -112,6 +112,18 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (nm) add('Attendance', { title: `${nm} staff have not marked attendance today`, detail: 'Not on approved leave', link: '#attendance', overdue: false, owner: { name: `Staff (${nm})`, kind: 'role', role: 'Staff' } });
     }
 
+    // interviews: today's, feedback still due, outcome to record
+    for (const i of (await q(`SELECT i.id, i.candidate, i.position, i.interviewers, i.feedback, i.created_by, i.scheduled_at, i.duration_min,
+      to_char(i.scheduled_at AT TIME ZONE 'Asia/Karachi','HH12:MI AM') tm, (i.scheduled_at AT TIME ZONE 'Asia/Karachi')::date::text d,
+      (now() > i.scheduled_at + make_interval(mins => i.duration_min)) ended, floor(extract(epoch from now() - (i.scheduled_at + make_interval(mins => i.duration_min)))/86400)::int age
+      FROM interviews i WHERE i.status='scheduled' AND i.scheduled_at < now() + interval '1 day' ORDER BY i.scheduled_at`).catch(() => ({ rows: [] }))).rows) {
+      const ppl = (await q('SELECT id, name FROM users WHERE id = ANY($1)', [i.interviewers])).rows, names = ppl.map(p => p.name).join(', ');
+      if (!i.ended) { if (i.d === t) add('Interviews', { title: `Interview today at ${i.tm} — ${i.candidate}`, detail: `${i.position || 'Candidate'} · with ${names}`, link: '#interview-' + i.id, owner: ppl.length === 1 ? { id: ppl[0].id, name: ppl[0].name, kind: 'person', role: 'Interviewer' } : { name: names, kind: 'role', role: 'Interview panel' } }); continue; }
+      const due = ppl.filter(p => !i.feedback?.[p.id]);
+      for (const p of due) add('Interviews', { title: `Interview feedback pending — ${i.candidate}`, detail: `From ${p.name} · interview was ${i.age ? i.age + ' day(s) ago' : 'today'}`, link: '#interview-' + i.id, overdue: i.age >= 2, reminder: true, age: i.age, owner: { id: p.id, name: p.name, kind: 'person', role: 'Interviewer' } });
+      if (!due.length) add('Interviews', { title: `Decide interview outcome — ${i.candidate}`, detail: `All feedback in · ${i.position || ''}`, link: '#interview-' + i.id, needs_manager: true, overdue: i.age > 3, age: i.age, owner: HRM });
+    }
+
     // payroll
     for (const r of (await q(`SELECT id, to_char(month,'YYYY-MM') m, status FROM pay_runs WHERE status IN ('pending','approved') ORDER BY month`)).rows)
       add('Payroll', r.status === 'pending' ? { title: `Payroll ${r.m} waiting for approval`, detail: 'An admin (not the preparer) approves it.', link: '#payroll-' + r.id, needs_manager: true, overdue: false, owner: { name: 'Admin (not the preparer)', kind: 'role', role: 'Admin' } }
@@ -120,7 +132,7 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     if (day >= 20 && !(await q('SELECT 1 FROM pay_runs WHERE month=$1', [month + '-01'])).rows[0])
       add('Payroll', { title: `Prepare payroll for ${month}`, detail: 'Copy absences from attendance first, then work it out.', link: '#payroll', overdue: day >= 26, reminder: true, owner: HR });
 
-    const order = ['Onboarding', 'Probation & confirmation', 'Leave & claims', 'Attendance', 'Payroll'];
+    const order = ['Onboarding', 'Interviews', 'Probation & confirmation', 'Leave & claims', 'Attendance', 'Payroll'];
     T.sort((a, b) => (b.overdue - a.overdue) || (order.indexOf(a.group) - order.indexOf(b.group)) || ((b.age || 0) - (a.age || 0)));
     return T.map(x => ({ ...x, mine: !x.needs_manager || !mgrOnly }));
   }
@@ -135,6 +147,14 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (c.status === 'sign') add(T, { group: 'Probation & confirmation', title: `Sign confirmation letter — ${c.name}`, detail: `Waiting ${daysSince(c.updated_at) ? daysSince(c.updated_at) + ' day(s)' : 'since today'}`, link: '#case-' + c.id, overdue: daysSince(c.updated_at) > 3 });
       else add(T, { group: 'Probation & confirmation', title: `${c.track === 'trainee' ? (c.has_form ? 'Assignment appraisal' : 'Probation form & assignment appraisal') : 'Probation completion form'} — ${c.name}`,
         detail: `Probation ${late > 0 ? `ended ${late} day(s) ago` : late === 0 ? 'ends today' : `ends in ${-late} day(s)`}`, link: '#case-' + c.id, overdue: late > 0 });
+    }
+    // interviews you are on the panel for
+    for (const i of (await q(`SELECT i.id, i.candidate, i.position, i.round, i.mode, i.venue, i.feedback, to_char(i.scheduled_at AT TIME ZONE 'Asia/Karachi','Dy DD Mon, HH12:MI AM') w,
+      (now() > i.scheduled_at + make_interval(mins => i.duration_min)) ended, (now() >= i.scheduled_at) started, floor(extract(epoch from now() - i.scheduled_at)/86400)::int age
+      FROM interviews i WHERE i.status='scheduled' AND $1 = ANY(i.interviewers) AND i.scheduled_at < now() + interval '14 days' ORDER BY i.scheduled_at`, [u.id]).catch(() => ({ rows: [] }))).rows) {
+      if (i.feedback?.[u.id]) continue;
+      if (i.started) add(T, { group: 'Interviews', title: `Give interview feedback — ${i.candidate}`, detail: `${i.position || 'Candidate'} · interviewed ${i.w}`, link: '#interview-' + i.id, overdue: i.ended && i.age >= 2 });
+      else add(T, { group: 'Interviews', title: `Interview — ${i.candidate} · ${i.w}`, detail: [i.position, i.round, i.mode === 'In person' ? (i.venue || 'In person') : i.mode].filter(Boolean).join(' · '), link: '#interview-' + i.id });
     }
     const team = (await q("SELECT id FROM staff WHERE NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$1", [u.id])).rows.map(r => r.id);
     if (team.length) {
@@ -204,7 +224,8 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     if (an) add(T, { group: 'For you', title: `${an} new announcement${an > 1 ? 's' : ''}`, detail: 'Notices from HR', link: '#news' });
     return { tasks: T.sort((a, b) => b.overdue - a.overdue), waiting: W };
   }
-  app.get('/api/tasks/mine', auth(), wrap(async (req, res) => res.json(await tasksFor(req.user))));
+  const notices = async uid => (await q(`SELECT id, title, body, link, created_at, read_at FROM notices WHERE user_id=$1 AND (read_at IS NULL OR created_at > now() - interval '3 days') ORDER BY created_at DESC LIMIT 20`, [uid]).catch(() => ({ rows: [] }))).rows;
+  app.get('/api/tasks/mine', auth(), wrap(async (req, res) => res.json({ ...(await tasksFor(req.user)), notices: await notices(req.user.id) })));
   app.get('/api/tasks/user/:id', auth('hr'), wrap(async (req, res) => {
     const u = (await q('SELECT * FROM users WHERE id=$1', [req.params.id])).rows[0];
     if (!u) return res.json({ tasks: [], waiting: [] });
@@ -217,13 +238,14 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       WHERE a.at > now() - interval '30 days' AND a.action = ANY($1) AND (a.user_id IS NULL OR a.user_id<>$2) ORDER BY a.at DESC LIMIT 60`, [EVENTS, req.user.id])).rows
       .filter(a => !(a.action === 'record updated'))
       .map(a => ({ ...a, new: !seen || new Date(a.at) > new Date(seen) }));
-    res.json({ tasks, activity, counts: { tasks: tasks.length, overdue: tasks.filter(x => x.overdue).length, mine: tasks.filter(x => x.mine).length, new_activity: activity.filter(a => a.new).length } });
+    res.json({ tasks, activity, notices: await notices(req.user.id), counts: { tasks: tasks.length, overdue: tasks.filter(x => x.overdue).length, mine: tasks.filter(x => x.mine).length, new_activity: activity.filter(a => a.new).length } });
   }));
   app.get('/api/tasks/count', auth('hr'), wrap(async (req, res) => {
     const tasks = await compute(req.user);
     const seen = (await q('SELECT notif_seen_at FROM users WHERE id=$1', [req.user.id])).rows[0]?.notif_seen_at;
     const fresh = (await q(`SELECT count(*)::int n FROM audit_log WHERE at > coalesce($1, now() - interval '30 days') AND action = ANY($2) AND action<>'record updated' AND (user_id IS NULL OR user_id<>$3)`, [seen, EVENTS, req.user.id])).rows[0].n;
-    res.json({ tasks: tasks.length, overdue: tasks.filter(x => x.overdue).length, new_activity: fresh });
+    const nu = (await q('SELECT count(*)::int n FROM notices WHERE user_id=$1 AND read_at IS NULL', [req.user.id]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
+    res.json({ tasks: tasks.length, overdue: tasks.filter(x => x.overdue).length, new_activity: fresh, notices: nu });
   }));
   app.post('/api/tasks/seen', auth('hr'), wrap(async (req, res) => { await q('UPDATE users SET notif_seen_at=now() WHERE id=$1', [req.user.id]); res.json({ ok: 1 }); }));
 
