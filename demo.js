@@ -118,7 +118,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
         const cnic = `42${String(101 + pi * 10 + k).padStart(3, '0')}-${String(Math.floor(R() * 9e6) + 1e6)}-${1 + Math.floor(R() * 8)}`;
         const [deg, inst] = pick(EDU);
         const data = {
-          demo: true, doj, ...(cat !== 'employee' && !REL[name] ? { probation_cleared_on: doj } : {}), ...(cat === 'employee' && !REL[name] ? { confirmed_on: doj } : {}), partner_id: partners[pi].id, subsection_id: partners[pi].subs[sub], section: `${partners[pi].name} › ${sub}`, designation: desig,
+          demo: true, doj, ...(cat === 'ca_trainee' && name !== 'Talha Yousuf' ? { icap_joining: { date: doj, ref: 'ICAP-' + String(Math.floor(1e4 + R() * 8e4)), by: name, at: doj + 'T10:00:00Z' } } : {}), ...(cat !== 'employee' && !REL[name] ? { probation_cleared_on: doj } : {}), ...(cat === 'employee' && !REL[name] ? { confirmed_on: doj } : {}), partner_id: partners[pi].id, subsection_id: partners[pi].subs[sub], section: `${partners[pi].name} › ${sub}`, designation: desig,
           manager_id: managerUser, personal: { name, father, gender, dob: `${1980 + Math.floor(R() * 22)}-0${1 + Math.floor(R() * 9)}-1${Math.floor(R() * 9)}`, cnic, mobile: `03${Math.floor(R() * 5)}${Math.floor(R() * 10)}-${Math.floor(1e6 + R() * 8.99e6)}`, email: `${first}.${last}@example.com`, nationality: 'Pakistani', marital: pick(['Single', 'Married']), address: pick(['Gulshan-e-Iqbal', 'PECHS', 'DHA Phase 5', 'North Nazimabad', 'Clifton Block 2', 'Bahadurabad']) + ', Karachi' },
           nok: { name: father, relation: 'Father', mobile: `0300-${Math.floor(1e6 + R() * 8.99e6)}` },
           education: [{ degree: deg, institute: inst, year: String(+doj.slice(0, 4) - 1 - Math.floor(R() * 4)), grade: (2.8 + R() * 1.1).toFixed(2) + ' CGPA' }],
@@ -127,7 +127,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
           bank: { name: pick(['HBL', 'Meezan Bank', 'MCB Bank', 'UBL', 'Bank Alfalah']), title: name, iban: `PK${10 + Math.floor(R() * 89)}DEMO${String(Math.floor(R() * 1e16)).padStart(16, '0')}` },
           gis: { name: father, relation: 'Father' }, decl: { truth: 1, evc: 1, sign: name, date: doj },
           prof: cat === 'ca_trainee' ? { icap_crn: 'CRN' + String(Math.floor(1e5 + R() * 8e5)) } : cat === 'acca' ? { acca_no: String(Math.floor(2e6 + R() * 7e6)) } : {},
-          contract: { status: cat !== 'employee' ? 'Trainee (articles)' : REL[name] ? 'Probation' : 'Permanent', start: doj, probation: '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
+          contract: { status: cat !== 'employee' ? 'Trainee (articles)' : REL[name] ? 'Probation' : 'Permanent', start: doj, probation: cat === 'ca_trainee' ? '2' : '3', notice: role === 'manager' ? '2 months' : '1 month', terms: 'Demo contract terms' },
           forms: { app: { r: 1 }, src: { r: 1 }, evc: { r: 1 }, gis: { r: 1 } },
           policies: { manual: { shared: 1, ack: 1, date: doj }, coc: { shared: 1, ack: 1, date: doj }, ind: { shared: 1, ack: 1, date: doj }, aup: { shared: 1, ack: 1, date: doj }, hr: { shared: 1, ack: 1, date: doj }, har: { shared: 1, ack: 1, date: doj } },
           it: cat === 'employee' ? { email: `${first}.${last}@firm.com.pk`, status: 'Created' } : {},
@@ -319,8 +319,9 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     // training contracts, exam attempts, CPD
     const trainees = people.filter(p => p.cat !== 'employee');
     for (const [i, p] of trainees.entries()) {
-      const start = i === 0 ? ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - 35, 1))) : p.doj;
-      const end = ymd(new Date(new Date(start + 'T00:00:00Z').setUTCMonth(new Date(start + 'T00:00:00Z').getUTCMonth() + 36) - 864e5));
+      const mo = p.cat === 'ca_trainee' ? 42 : 36; // ICAP training period is 3.5 years
+      const start = i === 0 ? ymd(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - (mo - 1), 1))) : p.doj;
+      const end = ymd(new Date(new Date(start + 'T00:00:00Z').setUTCMonth(new Date(start + 'T00:00:00Z').getUTCMonth() + mo) - 864e5));
       await q("INSERT INTO articles(staff_id, body, contract_no, start_date, end_date, principal) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", [p.sid, p.cat === 'acca' ? 'ACCA' : 'ICAP', 'TC-' + (4100 + i), start, end, partners[p.pi].name]);
       const body = p.cat === 'acca' ? 'ACCA' : 'ICAP';
       const papers = body === 'ICAP' ? [['CAF', 'CAF-1 Financial Accounting & Reporting I', 'Spring 2025', 'Pass', 64], ['CAF', 'CAF-5 Financial Accounting & Reporting II', 'Autumn 2025', 'Fail', 44], ['CAF', 'CAF-5 Financial Accounting & Reporting II', 'Spring 2026', 'Pass', 58], ['CFAP', 'CFAP-1 Advanced Accounting & Financial Reporting', 'Autumn 2026', 'Awaited', null]]

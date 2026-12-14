@@ -2,7 +2,7 @@
    and CPD for qualified staff (hours by year against the body's requirement, certificates, shortfall warning).
    Requirement figures are firm settings (Settings › Training & CPD) so they can follow the institutes' current rules. */
 const DEFAULTS = {
-  articles: { ICAP: { months: 36, hours: 4800 }, ACCA: { months: 36, hours: 4800 }, alert_days: 90 },
+  articles: { ICAP: { months: 42, hours: 4800, leave_days: 130, joining_report_days: 15 }, ACCA: { months: 36, hours: 4800 }, alert_days: 90 },
   cpd: { ICAP: { hours: 40, structured: 20 }, ACCA: { hours: 40, structured: 21 }, OTHER: { hours: 40, structured: 20 } },
 };
 const AREAS = ['Audit & assurance', 'Tax', 'Accounting', 'Advisory', 'Internal audit', 'Other'];
@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS exam_attempts(id SERIAL PRIMARY KEY, staff_id INT NOT
   session TEXT NOT NULL, result TEXT NOT NULL DEFAULT 'Awaited', marks INT, file_id INT, added_by INT, verified_by INT, created_at TIMESTAMPTZ DEFAULT now());
 CREATE TABLE IF NOT EXISTS cpd(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFERENCES staff(id) ON DELETE CASCADE, body TEXT NOT NULL, title TEXT NOT NULL, provider TEXT DEFAULT '',
   date DATE NOT NULL, hours NUMERIC(5,1) NOT NULL CHECK (hours > 0), structured BOOLEAN DEFAULT true, file_id INT, added_by INT, verified_by INT, created_at TIMESTAMPTZ DEFAULT now());`;
-  const cfg = async () => { const s = (await settings()).development || {}; return { articles: { ...DEFAULTS.articles, ...(s.articles || {}) }, cpd: { ...DEFAULTS.cpd, ...(s.cpd || {}) } }; };
+  const cfg = async () => { const s = (await settings()).development || {}, a = s.articles || {};
+    return { articles: { ...DEFAULTS.articles, ...a, ICAP: { ...DEFAULTS.articles.ICAP, ...(a.ICAP || {}) }, ACCA: { ...DEFAULTS.articles.ACCA, ...(a.ACCA || {}) } }, cpd: { ...DEFAULTS.cpd, ...(s.cpd || {}) } }; };
   const today = async () => (await q("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD') d")).rows[0].d;
   const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
   async function mayView(u, sid) {
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS cpd(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFE
   const mayEdit = (u, sid) => isHR(u) || u.staff_id === +sid;
 
   async function trainee(sid, C, t) {
-    const st = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->'personal'->>'name' name, s.data->>'doj' doj, s.data->>'section' section, s.data->'prof' prof FROM staff s WHERE s.id=$1`, [sid])).rows[0];
+    const st = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->'personal'->>'name' name, s.data->>'doj' doj, s.data->>'section' section, s.data->'prof' prof, s.data->'icap_joining' icap_joining FROM staff s WHERE s.id=$1`, [sid])).rows[0];
     if (!st) return null;
     const body = st.category === 'acca' ? 'ACCA' : 'ICAP';
     const a = (await q("SELECT *, to_char(start_date,'YYYY-MM-DD') start_date, to_char(end_date,'YYYY-MM-DD') end_date FROM articles WHERE staff_id=$1", [sid])).rows[0] || null;
@@ -48,7 +49,17 @@ CREATE TABLE IF NOT EXISTS cpd(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFE
     if (!a) alerts.push({ level: 'warn', text: 'Training contract details not recorded' });
     if (req && elapsed > 0.1 && hours < req * elapsed * 0.8) alerts.push({ level: 'warn', text: `Practical hours behind: ${Math.round(hours)} of about ${Math.round(req * elapsed)} expected by now` });
     if (exams.some(e => e.result === 'Awaited')) alerts.push({ level: '', text: 'Exam result awaited' });
-    return { ...st, body, crn: body === 'ICAP' ? st.prof?.icap_crn : st.prof?.acca_no, contract: a, start, end, required_hours: req, hours: Math.round(hours), hours_logged: logged, hours_timesheets: ts, elapsed: Math.round(elapsed * 100), exams_count: exams.length, passed, alerts };
+    // CA trainees: one ICAP leave allowance for the whole period, and joining reported on the ICAP portal
+    let leave = null;
+    if (st.category === 'ca_trainee') {
+      const allowed = +(rule.leave_days ?? 130);
+      const u = (await q(`SELECT coalesce(sum(lr.days) FILTER (WHERE lr.status='Approved'),0)::float a, coalesce(sum(lr.days) FILTER (WHERE lr.status='Pending'),0)::float p FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.type_id
+        WHERE lr.staff_id=$1 AND lr.status IN ('Approved','Pending') AND lt.paid AND lt.trainee_pool IS NOT FALSE AND lr.to_date >= $2`, [sid, start || '1900-01-01'])).rows[0];
+      leave = { allowed, taken: u.a, pending: u.p, left: Math.max(0, allowed - u.a - u.p) };
+      if (leave.left <= 10) alerts.push({ level: leave.left ? 'warn' : 'bad', text: `ICAP leave: ${leave.left} of ${allowed} days left` });
+      if (!st.icap_joining && st.doj) { const ago = days(st.doj, t); alerts.push({ level: ago > (rule.joining_report_days || 15) ? 'bad' : 'warn', text: 'Joining not yet reported on the ICAP portal' }); }
+    }
+    return { ...st, leave, body, crn: body === 'ICAP' ? st.prof?.icap_crn : st.prof?.acca_no, contract: a, start, end, required_hours: req, hours: Math.round(hours), hours_logged: logged, hours_timesheets: ts, elapsed: Math.round(elapsed * 100), exams_count: exams.length, passed, alerts };
   }
   function cpdBodies(st) {
     const q2 = (st.data.quals || []).filter(x => /member|qualified|fellow|associate|chartered/i.test(x.status || '') && x.body);
@@ -84,6 +95,18 @@ CREATE TABLE IF NOT EXISTS cpd(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFE
       JOIN engagements e ON e.id=t.engagement_id JOIN clients c ON c.id=e.client_id WHERE t.staff_id=$1 GROUP BY 1,2 ORDER BY 3 DESC`, [tr.id])).rows.map(r => ({ ...r, area: KIND_AREA[r.kind] || 'Other' }));
     const exams = (await q("SELECT * FROM exam_attempts WHERE staff_id=$1 ORDER BY created_at DESC", [tr.id])).rows;
     res.json({ ...tr, log: logRows, from_timesheets: tsAreas, exams, can_edit: mayEdit(req.user, tr.id), is_hr: isHR(req.user) });
+  }));
+  // the CA trainee reports their joining on the ICAP portal, then records it here (HR can record it for them)
+  app.post('/api/articles/:sid/icap-joining', auth(), wrap(async (req, res) => {
+    const sid = +req.params.sid, b = req.body || {};
+    if (!mayEdit(req.user, sid)) return bad(res, 'Not allowed', 403);
+    const st = (await q('SELECT category FROM staff WHERE id=$1', [sid])).rows[0];
+    if (st?.category !== 'ca_trainee') return bad(res, 'Only CA trainees report joining on the ICAP portal');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || b.date > await today()) return bad(res, 'Enter the date you reported your joining on the ICAP portal');
+    const v = { date: b.date, ref: String(b.ref || '').slice(0, 80), by: req.user.name, at: new Date().toISOString() };
+    await q("UPDATE staff SET data = data || jsonb_build_object('icap_joining', $2::jsonb), updated_at=now() WHERE id=$1", [sid, JSON.stringify(v)]);
+    await log(req.user, 'staff', sid, 'ICAP joining reported', `${b.date}${v.ref ? ' · ref ' + v.ref : ''}`);
+    res.json({ ok: 1 });
   }));
   app.put('/api/articles/:sid', auth('hr'), wrap(async (req, res) => {
     const b = req.body || {}, sid = +req.params.sid;
@@ -147,5 +170,12 @@ CREATE TABLE IF NOT EXISTS cpd(id SERIAL PRIMARY KEY, staff_id INT NOT NULL REFE
     await q("INSERT INTO settings(key,value) VALUES('development',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify({ articles: b.articles || DEFAULTS.articles, cpd: b.cpd || DEFAULTS.cpd })]);
     res.json({ ok: 1 });
   }));
-  return { SCHEMA, trainee, cpdFor, cfg, async init() { await q(SCHEMA); } };
+  return { SCHEMA, trainee, cpdFor, cfg, async init() {
+    await q(SCHEMA);
+    // ICAP training period is 3.5 years: move a saved 36-month setting (the old default) to 42 once
+    if ((await q("INSERT INTO settings(key,value) VALUES('mig_icap_42m','true') ON CONFLICT(key) DO NOTHING RETURNING key")).rows[0]) {
+      const s = (await settings()).development;
+      if (s?.articles?.ICAP && +s.articles.ICAP.months === 36) { s.articles.ICAP = { ...s.articles.ICAP, months: 42 }; await q("UPDATE settings SET value=$1 WHERE key='development'", [JSON.stringify(s)]); }
+    }
+  } };
 };

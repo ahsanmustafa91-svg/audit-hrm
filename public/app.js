@@ -924,7 +924,7 @@ async function vHome() {
   const hour = now.getHours();
   const upcoming = lv.filter(l => l.status === 'Approved' && l.to >= today()).slice(0, 3);
   const openClaims = cl.filter(c => ['Submitted', 'Manager approved', 'Approved'].includes(c.status));
-  const paid = bal.filter(b => b.paid), left = paid.filter(b => +b.entitlement <= 30).reduce((a, b) => a + (+b.balance || 0), 0);
+  const paid = balView(bal), left = paid.filter(b => b.pool || +b.entitlement <= 30).reduce((a, b) => a + (+b.balance || 0), 0);
   // today's attendance
   const t = at?.today, inM = hm(t?.in_time), outM = hm(t?.out_time);
   const nowM = now.getHours() * 60 + now.getMinutes(), work = inM == null ? null : (outM ?? nowM) - inM;
@@ -959,7 +959,7 @@ async function vHome() {
     ${colChart(week, 10, ['10h', '7.5h', '5h', '2.5h', '0h'])}</div>
    <div class="card"><div class="cardhd"><h2>Leave balance</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>
     <div class="bal" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${paid.map((b, k) => { const used = (+b.taken || 0) + (+b.pending || 0), tot = +b.entitlement || 0;
-      return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} total</span></div>`; }).join('')}</div>
+      return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} ${b.pool ? 'for training' : 'total'}</span></div>`; }).join('')}</div>
     <a class="btn soft" style="width:100%;margin-top:12px" href="#myleave" id="ql2">Apply for leave ${icon('cal')}</a></div></div>
   <div id="homeinc"></div>
   <div id="homeann"></div>
@@ -1120,7 +1120,7 @@ async function vProfile(id, self) {
   <div class="card"><h2>Contract</h2><dl><dt>Category</dt><dd>${esc(catName(r.category))}</dd>${r.prof?.icap_crn ? `<dt>ICAP CRN</dt><dd>${esc(r.prof.icap_crn)}</dd>` : ''}${r.prof?.acca_no ? `<dt>ACCA reg. no.</dt><dd>${esc(r.prof.acca_no)}</dd>` : ''}<dt>Contractual status</dt><dd>${esc(c.status || '—')}</dd><dt>Date of joining</dt><dd>${esc(r.doj || '—')}</dd>
    <dt>Contract period</dt><dd>${esc(c.start || '—')} → ${esc(c.end || 'open-ended')}</dd><dt>Probation</dt><dd>${c.probation ? esc(c.probation) + ' months' : '—'}</dd><dt>Notice period</dt><dd>${esc(c.notice || '—')}</dd><dt>Terms</dt><dd>${esc(c.terms || '—')}</dd>
    <dt>Official email</dt><dd>${esc(r.it?.email || '—')} ${r.it?.status ? pill(r.it.status) : ''}</dd>${r.exit_date ? `<dt>Exit date</dt><dd>${esc(r.exit_date)}</dd>` : ''}</dl></div>
-  <div class="card"><h2>Leave balance ${new Date().getFullYear()}</h2><div class="bal" style="margin-top:12px">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">${b.taken} taken · ${b.pending} pending of ${b.entitlement}</div></div>`).join('')}</div></div>
+  <div class="card"><h2>Leave balance ${bal.some(b => b.pool) ? '' : new Date().getFullYear()}</h2><div class="bal" style="margin-top:12px">${balView(bal).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}${b.pool ? ' (training period)' : ''}</span><div class="small muted">${b.taken} taken · ${b.pending} pending of ${b.entitlement}${b.breakdown ? '<br>' + esc(b.breakdown) : ''}</div></div>`).join('')}</div></div>
   <div class="card"><h2>Documents on file</h2><dl>${formsFor(r.category).map(k => `<dt>${FORMS[k]}</dt><dd>${r.files.some(f => f.kind === 'form_' + k) ? fileLinks('form_' + k) : get(r, 'forms.' + k + '.r') ? 'Received (paper)' : '<span class="muted">Pending</span>'}</dd>`).join('')}
    ${Object.entries(DOCS).map(([k, t]) => `<dt>${t}</dt><dd>${fileLinks(k)}</dd>`).join('')}</dl></div>
   ${adminUI() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
@@ -1153,7 +1153,7 @@ async function startWiz(id) {
   loading('new');
   let r;
   if (id) r = await api('GET', '/api/staff/' + id);
-  else r = { category: 'employee', status: 'Draft', doj: today(), personal: {}, nok: {}, contract: { status: 'Probation', start: today(), probation: '3', notice: '1 month' }, forms: {}, policies: {}, it: {}, files: [], education: [{}], quals: [], employment: [], references: [{}, {}], bank: {}, gis: {}, decl: {} };
+  else r = { category: 'employee', status: 'Draft', doj: today(), personal: {}, nok: {}, contract: { status: 'Probation', start: today(), probation: '', notice: '1 month' }, forms: {}, policies: {}, it: {}, files: [], education: [{}], quals: [], employment: [], references: [{}, {}], bank: {}, gis: {}, decl: {} };
   fillDefaults(r);
   W = { r, step: 0, errs: [], users: isHR() ? await api('GET', '/api/users') : [] };
   vWiz();
@@ -1214,7 +1214,7 @@ function stepHtml(k) {
    ${fld('Nominee name *', 'gis.name')}${fld('Relation *', 'gis.relation')}${fld('Nominee CNIC', 'gis.cnic', 'text', 'inputmode="numeric" maxlength="15"')}${fld('Nominee mobile', 'gis.mobile', 'tel')}${fld('Share (%)', 'gis.share', 'number', 'min="0" max="100"')}</div>`;
   if (k === 'contract') return `<h2>Contract terms</h2><div class="grid g3">
    ${sel('Contractual status *', 'contract.status', STATUSES)}${fld('Contract start', 'contract.start', 'date')}${fld('Contract end (if fixed term)', 'contract.end', 'date')}
-   ${fld('Probation (months)', 'contract.probation', 'number', 'min="0"')}${fld('Notice period', 'contract.notice')}</div>
+   ${fld('Probation (months)', 'contract.probation', 'number', 'min="0" placeholder="Blank = 3 (2 for CA trainees)"')}${fld('Notice period', 'contract.notice')}</div>
    <label class="f" style="margin-top:14px">Other contract terms<textarea rows="3" data-f="contract.terms">${esc(r.contract?.terms || '')}</textarea></label>`;
   if (k === 'forms') return `<h2>Paper forms</h2><p class="muted small">Forms the joiner completed online count automatically. Upload a scan or tick only for forms received on paper.</p>
    ${formsFor(r.category).map(f => `<div class="row"><div><b>${FORMS[f]}</b><input type="file" data-up="form_${f}" accept=".pdf,image/*">${fileList('form_' + f)}</div>
@@ -1362,18 +1362,18 @@ async function vLeaveHR() {
     const b = await api('GET', '/api/leave/balances'); const types = b[0]?.balances.filter(x => x.paid) || [];
     const allT = [...new Map(b.flatMap(s => s.balances.filter(x => x.paid)).map(x => [x.type_id, x.name])).entries()];
     body = `<div class="card scroll"><table><thead><tr><th>Staff</th>${allT.map(([, n]) => `<th class="num">${esc(n)}</th>`).join('')}</tr></thead><tbody>
-     ${b.map(s => `<tr><td><b>${esc(s.name || 'Unnamed')}</b> <span class="muted small code">${esc(s.code || '')}</span></td>${allT.map(([id]) => { const x = s.balances.find(y => y.type_id === id); return `<td class="num">${x ? `${x.balance} <span class="muted small">/ ${x.entitlement}</span>` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table><p class="small muted">Remaining / yearly entitlement for ${new Date().getFullYear()}. Pending requests are already deducted.</p></div>`;
+     ${b.map(s => `<tr><td><b>${esc(s.name || 'Unnamed')}</b> <span class="muted small code">${esc(s.code || '')}</span></td>${allT.map(([id]) => { const x = s.balances.find(y => y.type_id === id); return `<td class="num">${x ? `${x.balance} <span class="muted small">/ ${x.entitlement}${x.pool ? '*' : ''}</span>` : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table><p class="small muted">Remaining / yearly entitlement for ${new Date().getFullYear()}. Pending requests are already deducted. * CA trainees: one ICAP allowance for the whole training period, shared by exam, sick and casual leave, so the same remaining figure shows under each.</p></div>`;
   } else if (leaveTab === 'hol') {
     const h = await api('GET', '/api/holidays');
     body = `<div class="card" style="max-width:720px"><form id="hf" class="grid g3" style="align-items:end"><label class="f">Date<input type="date" name="date" required></label><label class="f">Holiday<input name="name" required placeholder="Quaid-e-Azam Day"></label><button class="btn">Add holiday</button></form>
      <table style="margin-top:14px"><tbody>${h.map(x => `<tr><td class="nowrap">${esc(x.date)}</td><td>${esc(x.name)}</td><td class="right"><button class="btn sm ghost" data-hd="${x.id}">Remove</button></td></tr>`).join('') || '<tr><td class="muted">No holidays added. Public holidays are not counted as leave days.</td></tr>'}</tbody></table></div>`;
   } else {
     const t = await api('GET', '/api/leave/types');
-    body = `<div class="card scroll"><table><thead><tr><th>Leave type</th><th class="num">Days / year</th><th>Paid</th><th>Only for</th><th>Active</th><th></th></tr></thead><tbody>
+    body = `<div class="card scroll"><table><thead><tr><th>Leave type</th><th class="num">Days / year</th><th>Paid</th><th>Only for</th><th title="For CA trainees these types all come out of the one ICAP allowance">Counts toward ICAP allowance</th><th>Active</th><th></th></tr></thead><tbody>
      ${t.map(x => `<tr data-lt="${x.id}"><td><input name="name" value="${esc(x.name)}"></td><td><input name="days" type="number" min="0" value="${+x.days}" style="max-width:100px"></td><td><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}></td>
-     <td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees']].map(([k, v]) => `<option value="${k}" ${x.category === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><input type="checkbox" name="active" ${x.active ? 'checked' : ''}></td><td><button class="btn sm" data-lsave>Save</button></td></tr>`).join('')}
-     <tr data-lt=""><td><input name="name" placeholder="New leave type"></td><td><input name="days" type="number" min="0" value="0" style="max-width:100px"></td><td><input type="checkbox" name="paid" checked></td><td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td></td><td><button class="btn sm" data-lsave>Add</button></td></tr></tbody></table>
-     <p class="small muted">Defaults follow common Pakistani practice (14 annual, 10 casual, 8 sick). Adjust to your firm's policy. Unpaid leave is deducted in payroll.</p></div>`;
+     <td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees'], ['employee,acca', 'Employees + ACCA trainees']].map(([k, v]) => `<option value="${k}" ${x.category === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" ${x.trainee_pool !== false ? 'checked' : ''}></td><td><input type="checkbox" name="active" ${x.active ? 'checked' : ''}></td><td><button class="btn sm" data-lsave>Save</button></td></tr>`).join('')}
+     <tr data-lt=""><td><input name="name" placeholder="New leave type"></td><td><input name="days" type="number" min="0" value="0" style="max-width:100px"></td><td><input type="checkbox" name="paid" checked></td><td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees'], ['employee,acca', 'Employees + ACCA trainees']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" checked></td><td></td><td><button class="btn sm" data-lsave>Add</button></td></tr></tbody></table>
+     <p class="small muted">Defaults follow common Pakistani practice (14 annual, 10 casual, 8 sick). Adjust to your firm's policy. Unpaid leave is deducted in payroll. CA trainees do not get these yearly figures: every paid type ticked "Counts toward ICAP allowance" comes out of one allowance for the whole training period (set in Trainees › Requirements, default 130 days).</p></div>`;
   }
   shell(`<div class="head"><h1>Leave management</h1><div class="acts"><button class="btn" id="onb">Record leave for staff</button></div></div>
   <div class="tabs" style="margin-bottom:14px;max-width:760px">${tabs.map(([k, t]) => `<button class="${leaveTab === k ? 'on' : ''}" data-lt-tab="${k}">${t}</button>`).join('')}</div>${body}`, 'leave');
@@ -1382,7 +1382,7 @@ async function vLeaveHR() {
   if ($('#hf')) $('#hf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', '/api/holidays', Object.fromEntries(new FormData(e.target))); vLeaveHR(); });
   $$('[data-hd]').forEach(b => b.onclick = guard(async () => { await api('DELETE', '/api/holidays/' + b.dataset.hd); vLeaveHR(); }));
   $$('[data-lsave]').forEach(b => b.onclick = guard(async () => { const tr = b.closest('tr'), g = n => tr.querySelector(`[name=${n}]`);
-    await api('POST', '/api/leave/types', { id: tr.dataset.lt ? +tr.dataset.lt : null, name: g('name').value, days: g('days').value, paid: g('paid').checked, category: g('category').value, active: g('active') ? g('active').checked : true }); toast('Saved'); vLeaveHR(); }));
+    await api('POST', '/api/leave/types', { id: tr.dataset.lt ? +tr.dataset.lt : null, name: g('name').value, days: g('days').value, paid: g('paid').checked, category: g('category').value, trainee_pool: g('trainee_pool').checked, active: g('active') ? g('active').checked : true }); toast('Saved'); vLeaveHR(); }));
   $('#onb').onclick = guard(async () => { const st = (await api('GET', '/api/staff')).filter(s => !['Draft', 'Left'].includes(s.status)); leaveForm(st); });
 }
 async function leaveForm(staffList, staffId) {
@@ -1398,11 +1398,20 @@ async function leaveForm(staffList, staffId) {
     (m, close) => m.querySelector('#lvf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.half_day = !!d.half_day;
       try { const j = await api('POST', '/api/leave/requests', d); close(); toast(`Leave request for ${j.days} working day(s) submitted`); render(); } catch (er) { m.querySelector('#lve').textContent = er.message; } });
 }
+/* CA trainees: pooled leave types (ICAP allowance for the whole training period) are shown as one balance */
+function balView(bal) {
+  const paid = bal.filter(b => b.paid), pool = paid.filter(b => b.pool);
+  if (!pool.length) return paid;
+  const sum = k => pool.reduce((a, b) => a + (+b[k] || 0), 0);
+  return [{ name: 'ICAP leave allowance', pool: true, balance: pool[0].balance, taken: sum('taken'), pending: sum('pending'), entitlement: pool[0].entitlement,
+    breakdown: pool.filter(b => b.taken + b.pending).map(b => `${b.name.replace(/ leave$/i, '')} ${b.taken + b.pending}`).join(' · ') }, ...paid.filter(b => !b.pool)];
+}
 async function vMyLeave() {
   loading('myleave');
   const [bal, rows] = await Promise.all([api('GET', '/api/leave/balance/' + ME.staff_id), api('GET', '/api/leave/requests?scope=mine')]);
-  shell(`<div class="head"><div><h1>My leave</h1><p class="muted">${new Date().getFullYear()} balances</p></div><div class="acts"><button class="btn" id="apply">Apply for leave</button></div></div>
-  <div class="bal">${bal.filter(b => b.paid).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}</span><div class="small muted">${b.taken} taken · ${b.pending} pending of ${b.entitlement}</div></div>`).join('')}</div>
+  const pooled = bal.some(b => b.pool);
+  shell(`<div class="head"><div><h1>My leave</h1><p class="muted">${pooled ? 'As a CA trainee, ICAP allows one leave allowance for your whole training period. Exam, sick and casual leave all come out of it.' : new Date().getFullYear() + ' balances'}</p></div><div class="acts"><button class="btn" id="apply">Apply for leave</button></div></div>
+  <div class="bal">${balView(bal).map(b => `<div><b>${b.balance}</b><span class="small">${esc(b.name)}${b.pool ? ' <span class="muted">(whole training period)</span>' : ''}</span><div class="small muted">${b.taken} taken · ${b.pending} pending of ${b.entitlement}${b.breakdown ? '<br>' + esc(b.breakdown) : ''}</div></div>`).join('')}</div>
   <div class="card" style="margin-top:14px"><h2>My requests</h2><div class="scroll"><table class="stack"><thead><tr><th>Type</th><th>Dates</th><th class="num">Days</th><th>Status</th><th></th></tr></thead><tbody>
   ${rows.map(l => `<tr><td>${esc(l.type)}</td><td class="nowrap">${esc(l.from)}${l.to !== l.from ? ' → ' + esc(l.to) : ''}</td><td class="num">${+l.days}</td><td>${pill(l.status)}${l.comment ? `<div class="small muted">${esc(l.comment)}</div>` : ''}</td><td>${l.status === 'Pending' ? `<button class="btn sm ghost" data-cancel="${l.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No requests yet.</td></tr>'}</tbody></table></div></div>`, 'myleave');
   $('#apply').onclick = () => leaveForm(null);
@@ -2022,11 +2031,11 @@ async function vTrainees(id) {
   $$('[data-go]').forEach(e => e.onclick = () => location.hash = e.dataset.go);
   if ($('#req')) $('#req').onclick = guard(async () => { const c = await devCfg();
     modal(`<h2>Training & CPD requirements</h2><p class="small muted">Firm settings. Set these to the institutes' current rules.</p><form id="rqf" class="grid">
-     ${['ICAP', 'ACCA'].map(b => `<div class="sec">${b} training contract</div><div class="grid g2"><label class="f">Months<input type="number" name="a_${b}_months" value="${c.articles[b]?.months || 36}"></label><label class="f">Practical hours required<input type="number" name="a_${b}_hours" value="${c.articles[b]?.hours || 0}"></label></div>`).join('')}
+     ${['ICAP', 'ACCA'].map(b => `<div class="sec">${b} training contract</div><div class="grid g2"><label class="f">Months<input type="number" name="a_${b}_months" value="${c.articles[b]?.months || (b === 'ICAP' ? 42 : 36)}"></label><label class="f">Practical hours required<input type="number" name="a_${b}_hours" value="${c.articles[b]?.hours || 0}"></label>${b === 'ICAP' ? `<label class="f">Leave allowance for the whole period (days)<input type="number" name="a_ICAP_leave" value="${c.articles.ICAP?.leave_days ?? 130}"></label><label class="f">Joining to be reported on the ICAP portal within (days)<input type="number" name="a_ICAP_report" value="${c.articles.ICAP?.joining_report_days ?? 15}"></label>` : ''}</div>`).join('')}
      <label class="f">Warn this many days before a contract ends<input type="number" name="alert_days" value="${c.articles.alert_days || 90}"></label>
      ${['ICAP', 'ACCA', 'OTHER'].map(b => `<div class="sec">${b === 'OTHER' ? 'Other bodies' : b} CPD per year</div><div class="grid g2"><label class="f">Hours / units<input type="number" name="c_${b}_hours" value="${c.cpd[b]?.hours || 40}"></label><label class="f">Of which structured / verifiable<input type="number" name="c_${b}_structured" value="${c.cpd[b]?.structured || 0}"></label></div>`).join('')}
      <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, (m, close) => m.querySelector('#rqf').onsubmit = guard(async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      await api('PUT', '/api/dev/config', { articles: { ICAP: { months: +f.a_ICAP_months, hours: +f.a_ICAP_hours }, ACCA: { months: +f.a_ACCA_months, hours: +f.a_ACCA_hours }, alert_days: +f.alert_days }, cpd: Object.fromEntries(['ICAP', 'ACCA', 'OTHER'].map(b => [b, { hours: +f[`c_${b}_hours`], structured: +f[`c_${b}_structured`] }])) });
+      await api('PUT', '/api/dev/config', { articles: { ICAP: { months: +f.a_ICAP_months, hours: +f.a_ICAP_hours, leave_days: +f.a_ICAP_leave, joining_report_days: +f.a_ICAP_report }, ACCA: { months: +f.a_ACCA_months, hours: +f.a_ACCA_hours }, alert_days: +f.alert_days }, cpd: Object.fromEntries(['ICAP', 'ACCA', 'OTHER'].map(b => [b, { hours: +f[`c_${b}_hours`], structured: +f[`c_${b}_structured`] }])) });
       DEVC = null; close(); toast('Saved'); vTrainees(); })); });
 }
 async function vTrainee(id) {
@@ -2041,6 +2050,10 @@ async function vTrainee(id) {
    <div class="card ktile"><h3>Practical hours</h3><div class="row2"><div><div class="num">${t.hours.toLocaleString()}</div><div class="sub">of ${(t.required_hours || 0).toLocaleString()} · ${Math.round(t.hours_timesheets)} from timesheets</div></div>${gauge(t.required_hours ? t.hours / t.required_hours : 0, 'logged', 'var(--c6)')}</div></div>
    <div class="card ktile"><h3>Papers passed / exempt</h3><div class="num">${t.passed.length}</div><div class="sub">${t.exams.length} attempts recorded</div></div>
    <div class="card ktile"><h3>Contract</h3><div class="num" style="font-size:24px">${esc(t.contract?.contract_no || '—')}</div><div class="sub">Principal: ${esc(t.contract?.principal || '—')}</div></div></div>
+  ${t.category === 'ca_trainee' ? `<div class="grid g2" style="margin-top:14px">
+   <div class="card"><h2>Joining reported to ICAP</h2>${t.icap_joining ? `<p><span class="pill ok">Reported</span> on <b>${fdate(t.icap_joining.date)}</b>${t.icap_joining.ref ? ` · reference ${esc(t.icap_joining.ref)}` : ''}</p><p class="small muted">Recorded by ${esc(t.icap_joining.by)} · ${fmtT(t.icap_joining.at)}</p>`
+     : `<p class="small muted" style="margin-top:0">${+id === sid0() ? 'Report your joining on the ICAP student portal, then record the date here so HR can see it.' : 'The trainee reports their joining on the ICAP student portal and records it here.'}</p>${t.can_edit ? `<form id="ijf" class="grid g3" style="align-items:end"><label class="f">Date reported<input type="date" name="date" required max="${today()}"></label><label class="f">ICAP reference (optional)<input name="ref"></label><button class="btn">Record</button></form>` : '<span class="pill warn">Not reported yet</span>'}`}</div>
+   <div class="card"><h2>ICAP leave allowance</h2><div class="row2"><div><div class="num" style="font-size:30px">${t.leave.left}</div><div class="sub">days left of ${t.leave.allowed} for the whole training period · ${t.leave.taken} taken${t.leave.pending ? ', ' + t.leave.pending + ' pending' : ''}</div></div>${gauge(t.leave.allowed ? t.leave.left / t.leave.allowed : 0, 'left', 'var(--ok)')}</div><p class="small muted">Exam, sick and casual leave all come out of this allowance.</p></div></div>` : ''}
   <div class="grid g2" style="margin-top:14px">
    <div class="card"><div class="cardhd"><h2>Exam attempts</h2>${t.can_edit ? '<button class="btn sm" id="addex">+ Add attempt</button>' : ''}</div>
     <div class="scroll"><table class="stack"><thead><tr><th>Paper</th><th>Session</th><th>Result</th><th></th></tr></thead><tbody>${t.exams.map(e => `<tr><td><b>${esc(e.paper)}</b><div class="small muted">${esc(e.level)}</div></td><td>${esc(e.session)}</td><td>${pill(e.result === 'Pass' || e.result === 'Exempt' ? 'Approved' : e.result === 'Awaited' ? 'Pending' : 'Rejected').replace(/>[^<]+</, `>${esc(e.result)}${e.marks ? ' · ' + e.marks : ''}<`)}${e.result === 'Awaited' && t.can_edit ? ` <button class="btn sm ghost" data-res="${e.id}">Enter result</button>` : ''}</td><td class="right nowrap">${ver('exam', e)}${del('exam', e)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">None recorded.</td></tr>'}</tbody></table></div></div>
@@ -2048,6 +2061,7 @@ async function vTrainee(id) {
     ${t.log.map(l => `<div class="prow"><div class="t"><b>${esc(l.area)} · ${l.hours} h</b><span>${fdate(l.from_date)} – ${fdate(l.to_date)}${l.client ? ' · ' + esc(l.client) : ''}${l.supervisor ? ' · supervised by ' + esc(l.supervisor) : ''}</span></div>${ver('log', l)}${del('log', l)}</div>`).join('') || '<p class="muted">Nothing added by hand.</p>'}
     ${t.from_timesheets.length ? `<div class="sec">From approved timesheets</div>${t.from_timesheets.map(x => `<div class="row"><span>${esc(x.client)} · ${esc(x.area)}</span><b>${x.hours} h</b></div>`).join('')}` : ''}</div></div>`, nav);
   $$('[data-ver]').forEach(b => b.onclick = guard(async () => { const [k, i] = b.dataset.ver.split('_'); await api('POST', `/api/training/${k}/${i}/verify`); vTrainee(id); }));
+  if ($('#ijf')) $('#ijf').onsubmit = guard(async e => { e.preventDefault(); await api('POST', `/api/articles/${id}/icap-joining`, Object.fromEntries(new FormData(e.target))); toast('Joining report recorded'); loadMyTasks(); vTrainee(id); });
   $$('[data-del2]').forEach(b => b.onclick = () => ask('Remove this entry?', async () => { const [k, i] = b.dataset.del2.split('_'); await api('DELETE', `/api/training/${k}/${i}`); vTrainee(id); }, 'Remove'));
   $$('[data-res]').forEach(b => b.onclick = () => modal(`<h2>Enter result</h2><form id="rsf" class="grid"><label class="f">Result<select name="result">${C.results.filter(r => r !== 'Awaited').map(r => `<option>${r}</option>`).join('')}</select></label><label class="f">Marks (optional)<input type="number" name="marks"></label><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
     (m, close) => m.querySelector('#rsf').onsubmit = guard(async e => { e.preventDefault(); await api('PUT', '/api/exams/' + b.dataset.res, Object.fromEntries(new FormData(e.target))); close(); vTrainee(id); })));

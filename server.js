@@ -282,10 +282,10 @@ app.delete('/api/files/:id', auth(), wrap(async (req, res) => {
 /* ---------------- leave ---------------- */
 app.get('/api/leave/types', auth(), wrap(async (req, res) => res.json((await q('SELECT * FROM leave_types ORDER BY id')).rows)));
 app.post('/api/leave/types', auth('hr'), wrap(async (req, res) => {
-  const { id, name, days, paid, category, active } = req.body;
+  const { id, name, days, paid, category, active, trainee_pool } = req.body;
   if (!name) return bad(res, 'Name is required');
-  if (id) await q('UPDATE leave_types SET name=$1,days=$2,paid=$3,category=$4,active=$5 WHERE id=$6', [name, +days || 0, !!paid, category || null, active !== false, id]);
-  else await q('INSERT INTO leave_types(name,days,paid,category) VALUES($1,$2,$3,$4)', [name, +days || 0, !!paid, category || null]);
+  if (id) await q('UPDATE leave_types SET name=$1,days=$2,paid=$3,category=$4,active=$5,trainee_pool=$7 WHERE id=$6', [name, +days || 0, !!paid, category || null, active !== false, id, trainee_pool !== false]);
+  else await q('INSERT INTO leave_types(name,days,paid,category,trainee_pool) VALUES($1,$2,$3,$4,$5)', [name, +days || 0, !!paid, category || null, trainee_pool !== false]);
   await log(req.user, 'leave_type', id || null, id ? 'updated' : 'created', name);
   res.json({ ok: 1 });
 }));
@@ -297,14 +297,28 @@ app.post('/api/holidays', auth('hr'), wrap(async (req, res) => {
 }));
 app.delete('/api/holidays/:id', auth('hr'), wrap(async (req, res) => { await q('DELETE FROM holidays WHERE id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 
+// CA trainees: ICAP gives one allowance for the whole training period (default 130 days) covering exam, sick and casual leave.
+// Leave types ticked "counts toward the ICAP allowance" draw on that one pool from the start of the training contract.
+async function traineePool(st) {
+  if (st?.category !== 'ca_trainee') return null;
+  const icap = (await settings()).development?.articles?.ICAP || {};
+  const a = (await q("SELECT to_char(start_date,'YYYY-MM-DD') s FROM articles WHERE staff_id=$1", [st.id]).catch(() => ({ rows: [] }))).rows[0];
+  return { days: +(icap.leave_days ?? 130), from: a?.s || st.data?.doj || '1900-01-01', label: 'ICAP leave allowance (whole training period)' };
+}
 async function balances(staffId, year) {
-  const st = (await q('SELECT category FROM staff WHERE id=$1', [staffId])).rows[0];
+  const st = (await q('SELECT id, category, data FROM staff WHERE id=$1', [staffId])).rows[0];
   const types = (await q('SELECT * FROM leave_types WHERE active ORDER BY id')).rows.filter(t => !t.category || t.category.split(',').includes(st?.category));
   const used = (await q(`SELECT type_id, status, sum(days)::float d FROM leave_requests WHERE staff_id=$1 AND status IN ('Pending','Approved')
     AND extract(year from from_date)=$2 GROUP BY type_id,status`, [staffId, year])).rows;
+  const pool = await traineePool(st), inPool = t => pool && t.paid && t.trainee_pool !== false;
+  const pu = pool ? (await q(`SELECT type_id, status, sum(days)::float d FROM leave_requests WHERE staff_id=$1 AND status IN ('Pending','Approved') AND to_date >= $2 GROUP BY type_id,status`, [staffId, pool.from])).rows : [];
+  const pooled = new Set(types.filter(inPool).map(t => t.id));
+  const poolUsed = pu.filter(u => pooled.has(u.type_id)).reduce((a, b) => a + b.d, 0);
   return types.map(t => {
-    const ap = used.filter(u => u.type_id === t.id && u.status === 'Approved').reduce((a, b) => a + b.d, 0);
-    const pe = used.filter(u => u.type_id === t.id && u.status === 'Pending').reduce((a, b) => a + b.d, 0);
+    const src = inPool(t) ? pu : used;
+    const ap = src.filter(u => u.type_id === t.id && u.status === 'Approved').reduce((a, b) => a + b.d, 0);
+    const pe = src.filter(u => u.type_id === t.id && u.status === 'Pending').reduce((a, b) => a + b.d, 0);
+    if (inPool(t)) return { type_id: t.id, name: t.name, paid: true, entitlement: pool.days, taken: ap, pending: pe, balance: Math.max(0, pool.days - poolUsed), pool: pool.label, pool_used: poolUsed };
     return { type_id: t.id, name: t.name, paid: t.paid, entitlement: +t.days, taken: ap, pending: pe, balance: t.paid ? +t.days - ap - pe : null };
   });
 }
@@ -341,7 +355,7 @@ app.post('/api/leave/requests', auth(), wrap(async (req, res) => {
   if (ov.rows[0]) return bad(res, 'You already have leave on some of these dates');
   const b = (await balances(staffId, +from.slice(0, 4))).find(x => x.type_id === +type_id);
   if (!b) return bad(res, 'This leave type is not available for this staff category');
-  if (b.paid && days > b.balance) return bad(res, `Only ${b.balance} day(s) of ${b.name} remaining`);
+  if (b.paid && days > b.balance) return bad(res, b.pool ? `Only ${b.balance} day(s) left of the ICAP leave allowance (${b.entitlement} days for the whole training period)` : `Only ${b.balance} day(s) of ${b.name} remaining`);
   const r = await q('INSERT INTO leave_requests(staff_id,type_id,from_date,to_date,half_day,days,reason) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
     [staffId, type_id, from, to, !!half_day && from === to, days, String(reason || '').slice(0, 500)]);
   await log(u, 'leave', r.rows[0].id, 'applied', `${b.name} ${from}→${to} (${days}d)`);
@@ -546,5 +560,13 @@ init(bcrypt).then(async () => {
   await q("UPDATE staff SET category='acca' WHERE category='trainee' AND (data->>'designation' ILIKE '%acca%')");
   await q("UPDATE staff SET category='ca_trainee' WHERE category='trainee'");
   await q("UPDATE leave_types SET category='ca_trainee,acca' WHERE category='trainee'");
+  // CA trainee rules (Dec 2026): one ICAP leave allowance, no separate annual leave, 2-month probation
+  await q('ALTER TABLE leave_types ADD COLUMN IF NOT EXISTS trainee_pool BOOLEAN DEFAULT true');
+  if ((await q("INSERT INTO settings(key,value) VALUES('mig_ca_trainee_v1','true') ON CONFLICT(key) DO NOTHING RETURNING key")).rows[0]) {
+    await q("UPDATE leave_types SET trainee_pool=false WHERE name ILIKE 'maternity%'");
+    await q("UPDATE leave_types SET category='employee,acca' WHERE name ILIKE 'annual%' AND category IS NULL");
+    await q(`UPDATE staff SET data = jsonb_set(data, '{contract,probation}', '"2"') WHERE category='ca_trainee' AND coalesce(data->'contract'->>'probation','3') IN ('3','')
+      AND coalesce(data->>'probation_cleared_on','')='' AND NOT EXISTS (SELECT 1 FROM probation_cases c WHERE c.staff_id=staff.id) AND data ? 'contract'`);
+  }
 }).then(() => app.listen(PORT, () => console.log('HRM listening on ' + PORT)))
   .catch(e => { console.error('Startup failed', e); process.exit(1); });

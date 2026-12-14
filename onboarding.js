@@ -50,6 +50,7 @@ module.exports = function register(app, { q, auth, wrap, bad, log, isHR, canAppr
     Object.assign(d, { partner_id: +b.partner_id, subsection_id: +b.subsection_id, section: `${ps.pn} › ${ps.sn}`, doj: b.doj, designation: b.designation || d.designation || '',
       manager_id: b.manager_id ? +b.manager_id : d.manager_id || null, review: { action: 'approve', comment: b.comment || '', by: req.user.name, at: new Date().toISOString() } });
     d.contract = { ...(d.contract || {}), start: d.contract?.start && d.contract.start >= b.doj ? d.contract.start : b.doj };
+    if (!d.contract.probation) d.contract.probation = st.category === 'ca_trainee' ? '2' : '3';
     await q("UPDATE staff SET status='In progress', data=$1, updated_at=now() WHERE id=$2", [JSON.stringify(d), st.id]);
     const code = await allotCode(st.id, null, req.user);
     if (user) await q("UPDATE users SET role=CASE WHEN role='joiner' THEN 'employee' ELSE role END, name=$2 WHERE id=$1", [user.id, d.personal?.name || user.name]);

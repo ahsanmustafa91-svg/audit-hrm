@@ -4,7 +4,7 @@ items flagged as reminders. Recent activity comes from the audit log; items newe
 
 const EVENTS = ['joiner registered', 'record updated', 'status → Submitted', 'onboarding approved', 'form returned for changes', 'probation completion form submitted',
   'assignment appraisal submitted', 'confirmation approved — letter sent to partner', 'confirmation letter signed — employee confirmed', 'provident fund consent signed',
-  'probation review started', 'interview scheduled', 'interview feedback given', 'applied', 'submitted', 'correction requested', 'sent for approval', 'approved', 'marked paid', 'registration step done', 'probation cleared — registration started'];
+  'probation review started', 'interview scheduled', 'interview feedback given', 'applied', 'submitted', 'correction requested', 'sent for approval', 'approved', 'marked paid', 'registration step done', 'probation cleared — registration started', 'ICAP joining reported'];
 
 const todayPK = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
 const nowTimePK = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
@@ -99,6 +99,11 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
         AND NOT EXISTS (SELECT 1 FROM overtime_months o WHERE o.staff_id=a.staff_id AND o.month=$1::date)`, [lm.d, dh])).rows[0].n;
       if (n) add('Payroll', { title: `Approve overtime for ${lm.l}`, detail: `${n} staff worked beyond ${dh} hours`, link: '#overtime', needs_manager: true, owner: HRM });
     }
+    // CA trainees who have not yet reported their joining on the ICAP portal (the trainee does it)
+    { const lim = +((await settings()).development?.articles?.ICAP?.joining_report_days || 15);
+      for (const r of (await q(`SELECT s.id, s.data->'personal'->>'name' name, u.id uid, (current_date - (s.data->>'doj')::date)::int ago FROM staff s LEFT JOIN users u ON u.staff_id=s.id
+        WHERE s.category='ca_trainee' AND s.status IN ('In progress','Completed') AND coalesce(s.data->>'doj','')<>'' AND NOT (s.data ? 'icap_joining') ORDER BY s.data->>'doj'`)).rows)
+        add('Trainees', { title: `ICAP joining not reported — ${r.name}`, detail: `Joined ${r.ago} day(s) ago. The trainee reports it on the ICAP portal and records it in My articles.`, link: '#trainees-' + r.id, overdue: r.ago > lim, reminder: true, age: r.ago, owner: r.uid ? { id: r.uid, name: r.name, kind: 'person', role: 'CA Trainee' } : HR }); }
     // trainee training contracts ending / ended
     for (const r of (await q(`SELECT a.staff_id, to_char(a.end_date,'YYYY-MM-DD') e, (a.end_date - current_date)::int d, s.data->'personal'->>'name' name FROM articles a JOIN staff s ON s.id=a.staff_id
       WHERE s.status <> 'Left' AND a.end_date <= current_date + 90 ORDER BY a.end_date`)).rows)
@@ -171,6 +176,10 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (pf) add(T, { group: 'For you', title: 'Sign your provident fund consent form', detail: 'You have been confirmed. PF starts once you sign.', link: '#pfc-' + pf.id, overdue: daysSince(pf.updated_at) > 7 });
       if (me?.status === 'Draft' && me.data.review?.action === 'return') add(T, { group: 'For you', title: 'Your onboarding form was returned for changes', detail: me.data.review.comment, link: '#my', overdue: true });
       else if (me?.status === 'Draft' && u.role === 'joiner') add(T, { group: 'For you', title: 'Complete and submit your onboarding form', detail: 'The HR Manager approves it and issues your GT code.', link: '#my' });
+      if (me?.category === 'ca_trainee' && ['In progress', 'Completed'].includes(me.status) && me.data.doj && !me.data.icap_joining) {
+        const ago = daysSince(me.data.doj + 'T00:00:00+05:00'), lim = +((await settings()).development?.articles?.ICAP?.joining_report_days || 15);
+        add(T, { group: 'For you', title: 'Report your joining on the ICAP portal', detail: `You joined on ${me.data.doj}. Report it on the ICAP student portal, then record the date here.`, link: '#articles', overdue: ago > lim });
+      }
       if (['In progress', 'Completed'].includes(me?.status)) {
         const unread = (await q(`SELECT count(*)::int n FROM study_docs d WHERE d.active AND $1 = ANY(d.audience) AND NOT EXISTS (SELECT 1 FROM study_reads r WHERE r.doc_id=d.id AND r.staff_id=$2)`, [me.category, u.staff_id])).rows[0].n;
         if (unread) add(T, { group: 'For you', title: `${unread} study pack item${unread > 1 ? 's' : ''} to read`, detail: 'Guides and policies from HR', link: '#study' });

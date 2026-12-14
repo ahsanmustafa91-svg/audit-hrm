@@ -26,6 +26,8 @@ const APPRAISAL_CRITERIA = ['Audit / technical knowledge', 'Working papers & doc
 const REG_STEPS = { ca_trainee: ['Documents prepared', 'Submitted to ICAP', 'Registered with ICAP'], acca: ['Documents prepared', 'Training record set up with ACCA (PER supervisor)', 'Registered with ACCA'] };
 
 const addMonths = (d, m) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + m); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+// probation length: the contract's figure, otherwise 2 months for CA trainees (ICAP) and 3 for everyone else
+const probMonths = st => +(st.data?.contract?.probation) || (st.category === 'ca_trainee' ? 2 : 3);
 const todayPK = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
 
 module.exports = function register(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove }) {
@@ -36,7 +38,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
   }
   async function openCase(st, user) {
     const track = st.category === 'employee' ? 'employee' : 'trainee';
-    const months = +(st.data.contract?.probation || 3) || 3;
+    const months = probMonths(st);
     const end = addMonths(st.data.doj, months);
     const reviewer = st.data.manager_id || await signatoryFor(st);
     const r = (await q('INSERT INTO probation_cases(staff_id, track, probation_end, reviewer_id, signer_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id',
@@ -53,7 +55,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       AND NOT EXISTS (SELECT 1 FROM probation_cases c WHERE c.staff_id=s.id AND c.status<>'closed')`)).rows;
     let n = 0;
     for (const st of due) {
-      const end = addMonths(st.data.doj, +(st.data.contract?.probation || 3) || 3);
+      const end = addMonths(st.data.doj, probMonths(st));
       const start = new Date(end + 'T00:00:00Z'); start.setUTCDate(start.getUTCDate() - 14);
       if (start.toISOString().slice(0, 10) <= t && await openCase(st, null)) n++;
     }
@@ -100,7 +102,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       AND (s.category<>'employee' OR coalesce(s.data->'contract'->>'status','Probation')='Probation')
       AND NOT EXISTS (SELECT 1 FROM probation_cases c WHERE c.staff_id=s.id AND c.status<>'closed')`)).rows;
     res.json(rows.map(s => ({ staff_id: s.id, code: s.code, category: s.category, name: s.data.personal?.name, section: s.data.section, doj: s.data.doj,
-      probation_end: addMonths(s.data.doj, +(s.data.contract?.probation || 3) || 3), reviewer: !!s.data.manager_id })).sort((a, b) => a.probation_end.localeCompare(b.probation_end)));
+      probation_end: addMonths(s.data.doj, probMonths(s)), reviewer: !!s.data.manager_id })).sort((a, b) => a.probation_end.localeCompare(b.probation_end)));
   }));
   app.post('/api/lifecycle/cases', auth('hr'), wrap(async (req, res) => {
     const st = await staffOf(req.body.staff_id);
@@ -176,7 +178,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     if (b.action === 'extend') {
       const m = +b.extend_months; if (!(m >= 1 && m <= 6)) return bad(res, 'Extend by 1 to 6 months');
       const end = addMonths(c.probation_end, m + 0) ; // new end: m months after the old end
-      st.data.contract = { ...(st.data.contract || {}), probation: String((+(st.data.contract?.probation || 3) || 3) + m) };
+      st.data.contract = { ...(st.data.contract || {}), probation: String((probMonths(st)) + m) };
       await q('UPDATE staff SET data=$1, updated_at=now() WHERE id=$2', [JSON.stringify(st.data), st.id]);
       await q("UPDATE probation_cases SET status='review', probation_end=$1, form=NULL, form_at=NULL, decision=$2, history=$3, extensions=extensions+1, updated_at=now() WHERE id=$4",
         [new Date(new Date(end + 'T00:00:00Z').getTime() + 864e5).toISOString().slice(0, 10), JSON.stringify(decision), JSON.stringify(hist), c.id]);

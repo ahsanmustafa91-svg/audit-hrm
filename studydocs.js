@@ -91,7 +91,7 @@ async function build(S) {
       h2(d, '1. Our values'); para(d, 'Integrity, objectivity, professional competence and due care, confidentiality and professional behaviour guide everything we do for our clients and for each other.');
       h2(d, '2. Office hours and attendance'); bullets(d, [`Office hours are ${to12(start)} to ${to12(end)}${JSON.stringify(S.weekend || [0, 6]) === '[0,6]' ? ', Monday to Friday' : ''} — a ${std}-hour working day.`, 'Mark your attendance in the HRM app when you arrive and leave, whether at the office or at a client site. Check-in works within the allowed distance of the office or the client you are deployed to.', 'Arriving after the grace period is recorded as late. Repeated late arrivals are discussed with your reporting head.', 'If you cannot check in, ask for an attendance correction in the app on the same day.']);
       h2(d, '3. Overtime'); bullets(d, [`Time worked beyond ${std} hours in a day, and time worked on weekends or public holidays, is recorded as overtime from your check-in and check-out times.`, 'Always check out — days without a check-out do not count towards overtime.', 'Overtime is approved monthly by the HR Manager and, where the firm\'s policy provides, paid through payroll.']);
-      h2(d, '4. Leave'); bullets(d, ['Apply for leave in the app in advance; your reporting head approves it. Emergency or sick leave is applied for as soon as possible.', 'Trainees apply for exam / study leave in the app with their exam details.', 'Do not leave a client assignment without arranging a handover with your senior or manager.']);
+      h2(d, '4. Leave'); bullets(d, ['Apply for leave in the app in advance; your reporting head approves it. Emergency or sick leave is applied for as soon as possible.', 'Trainees apply for exam / study leave in the app with their exam details.', `CA trainees: ICAP allows ${S.development?.articles?.ICAP?.leave_days ?? 130} days of leave for the whole training period. Exam, sick and casual leave all come out of this allowance; the app shows how much is left.`, 'CA trainees report their joining on the ICAP student portal and record the date in the app (My articles).', 'Do not leave a client assignment without arranging a handover with your senior or manager.']);
       h2(d, '5. Confidentiality and data'); bullets(d, ['Client information is confidential. Do not discuss clients or share their documents outside the engagement team.', 'Never copy client data to personal devices, personal email or public cloud accounts.', 'Lock your screen when away; keep working papers secure at client premises.']);
       h2(d, '6. Independence and conflicts'); bullets(d, ['Complete your annual independence declaration and tell your partner immediately about any shares, loans, family or business relationships with a client.', 'Do not accept gifts or hospitality from clients beyond token value; record anything offered.']);
       h2(d, '7. Conduct at client premises'); bullets(d, ['You represent the firm: be punctual, courteous and professional with client staff.', 'Follow the client\'s security and IT rules, and dress in business attire unless the engagement team agrees otherwise.', 'Raise concerns or disagreements with your senior or manager, not with client staff.']);
@@ -147,17 +147,20 @@ async function build(S) {
 module.exports = (q, settings) => ({
   async seed(force) {
     const S = await settings();
-    if (S.study_seeded_v1 && !force) return 0;
+    if (S.study_seeded_v2 && !force) return 0;
+    if (S.study_seeded_v1 && !force) { force = 'conduct'; }
     console.log('Study pack: building documents…');
     const docs = await build(S); let n = 0; console.log('Study pack: built', docs.map(d => d.bytes.length).join(','));
     for (const x of docs) {
       const ex = (await q('SELECT id FROM study_docs WHERE title=$1', [x.title])).rows[0];
       if (ex && !force) continue;
+      if (ex && force === 'conduct' && !/Conduct/.test(x.title)) continue;
       if (ex) await q('UPDATE study_docs SET bytes=$1, size=$2, description=$3 WHERE id=$4', [x.bytes, x.bytes.length, x.description, ex.id]);
       else await q("INSERT INTO study_docs(title, kind, description, audience, file_name, mime, size, bytes, sort_order) VALUES($1,$2,$3,'{ca_trainee,acca,employee}',$4,'application/pdf',$5,$6,$7)", [x.title, x.kind, x.description, x.file, x.bytes.length, x.bytes, x.sort]);
       n++;
     }
     await q("INSERT INTO settings(key,value) VALUES('study_seeded_v1','true') ON CONFLICT(key) DO NOTHING");
+    await q("INSERT INTO settings(key,value) VALUES('study_seeded_v2','true') ON CONFLICT(key) DO NOTHING");
     return n;
   },
 });
