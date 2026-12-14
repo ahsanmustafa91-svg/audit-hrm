@@ -140,6 +140,18 @@ app.get('/api/users', auth('hr', 'manager'), wrap(async (req, res) => {
 app.put('/api/users/:id', auth('hr'), wrap(async (req, res) => {
   const { role, active } = req.body;
   if (role && !['admin', 'hrmanager', 'hr', 'manager', 'employee', 'joiner'].includes(role)) return bad(res, 'Unknown role');
+  if (req.body.name !== undefined || req.body.email !== undefined) {
+    if (!canApprove(req.user)) return bad(res, 'Only an admin or HR Manager can change a login name or email', 403);
+    const name = String(req.body.name || '').trim(), email = String(req.body.email || '').trim().toLowerCase();
+    if (!name) return bad(res, 'Name is required');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad(res, 'Enter a valid email address');
+    const tgt = (await q('SELECT role FROM users WHERE id=$1', [req.params.id])).rows[0];
+    if (tgt?.role === 'admin' && req.user.role !== 'admin') return bad(res, 'Only an admin can change an admin login', 403);
+    if ((await q('SELECT 1 FROM users WHERE lower(email)=$1 AND id<>$2', [email, req.params.id])).rows[0]) return bad(res, 'Another login already uses this email');
+    await q('UPDATE users SET name=$1, email=$2 WHERE id=$3', [name, email, req.params.id]);
+    await log(req.user, 'user', +req.params.id, 'login details changed', `${name} · ${email}`);
+    return res.json({ ok: 1 });
+  }
   if (role === 'hrmanager' && !canApprove(req.user)) return bad(res, 'Only an admin or HR Manager can make HR Managers', 403);
   if (role === 'admin' && req.user.role !== 'admin') return bad(res, 'Only an admin can create admins', 403);
   await q('UPDATE users SET role=COALESCE($1,role), active=COALESCE($2,active) WHERE id=$3', [role || null, active ?? null, req.params.id]);
@@ -552,6 +564,7 @@ init(bcrypt).then(async () => {
   await lifecycle.init();
   await tasks.init();
   await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await interviews.init(); await reports.init(); await ot.init(); await inc.init();
+  await require('./cleanstart')({ q, settings });
   const sd = require('./studydocs')(q, settings);
   // build the standard study-pack PDFs after the server is up, so a slow instance never blocks startup
   setTimeout(() => { const t0 = Date.now(); sd.seed().then(n => n && console.log(`Study pack: ${n} standard documents added in ${Date.now() - t0} ms`)).catch(e => console.error('Study pack documents failed:', e.message)); }, 3000);

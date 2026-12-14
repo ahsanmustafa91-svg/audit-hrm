@@ -1731,7 +1731,7 @@ async function vSettings() {
     const users = await api('GET', '/api/users');
     body = `<div class="card scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th></th></tr></thead><tbody>
     ${users.map(u => `<tr data-u="${u.id}"><td><b>${esc(u.name)}</b>${u.staff_id ? ` <a class="small" href="#staff-${u.staff_id}">profile</a>` : ''}</td><td>${esc(u.email)}</td><td><select name="role" ${u.id === ME.id ? 'disabled' : ''}>${Object.entries(ROLES).filter(([k]) => k !== 'admin' || ME.role === 'admin').map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
-    <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === ME.id ? 'disabled' : ''}></td><td class="nowrap"><button class="btn sm ghost" data-reset>Reset password</button></td></tr>`).join('')}</tbody></table>
+    <td><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === ME.id ? 'disabled' : ''}></td><td class="nowrap">${canApprove() && (u.role !== 'admin' || ME.role === 'admin') ? `<button class="btn sm ghost" data-uedit data-n="${esc(u.name)}" data-e="${esc(u.email)}">Edit</button> ` : ''}<button class="btn sm ghost" data-reset>Reset password</button></td></tr>`).join('')}</tbody></table>
     <p class="small muted">Staff logins are issued from each person's profile. Managers approve leave and claims for staff who list them as reporting manager.</p></div>`;
   }
   if (setTab === 'audit') {
@@ -1796,6 +1796,9 @@ async function vSettings() {
     const id = tr.dataset.u;
     tr.querySelector('[name=role]').onchange = guard(async e => { await api('PUT', '/api/users/' + id, { role: e.target.value }); toast('Role updated'); });
     tr.querySelector('[name=active]').onchange = guard(async e => { await api('PUT', '/api/users/' + id, { active: e.target.checked }); toast(e.target.checked ? 'Activated' : 'Deactivated'); });
+    const ue = tr.querySelector('[data-uedit]');
+    if (ue) ue.onclick = () => modal(`<h2>Edit login</h2><form id="uef" class="grid"><label class="f">Name<input name="name" required value="${ue.dataset.n}"></label><label class="f">Email (used to sign in)<input name="email" type="email" required value="${ue.dataset.e}"></label><p class="err" id="uee"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+      (m, close) => m.querySelector('#uef').onsubmit = async e => { e.preventDefault(); try { await api('PUT', '/api/users/' + id, { name: e.target.name.value, email: e.target.email.value }); close(); toast('Login updated'); vSettings(); } catch (er) { m.querySelector('#uee').textContent = er.message; } });
     tr.querySelector('[data-reset]').onclick = () => ask('Reset this user\'s password? A temporary password will be shown.', async () => { const j = await api('POST', `/api/users/${id}/reset`); modal(`<h2>Temporary password</h2><div class="note"><span class="code">${esc(j.temp)}</span></div><p class="small muted">Share it privately. They must change it on next sign-in.</p><div class="actions"><span></span><button class="btn" data-close>Done</button></div>`); }, 'Reset');
   });
 }
