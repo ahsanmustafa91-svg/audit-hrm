@@ -193,7 +193,8 @@ function shell(inner, cur) {
   cur = NAVALIAS[cur] && !flatNav().some(([k]) => k === cur) ? NAVALIAS[cur] : cur;
   const nav = navItems(), countKey = PORTAL === 'admin' ? 'tasks' : 'mytasks', cnt = PORTAL === 'admin' ? 'tcount' : 'tcount mcount';
   const link = ([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}<span class="lbl">${t}</span>${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`;
-  const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
+  const side = matchMedia('(min-width:901px)').matches;
+  const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"${side && x.items.some(([k]) => k === cur) ? ' open' : ''}><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
   const tabKeys = PORTAL === 'admin' ? [['dash', 'Home'], ['tasks', 'Tasks'], ['staff', 'Staff'], ['attendance', 'Attendance']]
     : ME.role === 'joiner' ? [] : PARTNER.length ? [['partner', 'Section'], ['mytasks', 'Tasks'], ['tsapprove', 'Approve'], ['calendar', 'Calendar']] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
   const tabbar = tabKeys.length ? `<nav class="tabbar" aria-label="Main">${tabKeys.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`).join('')}<button id="msheet" type="button">${icon('grid')}Menu</button></nav>` : '';
@@ -206,7 +207,9 @@ function shell(inner, cur) {
      <button class="inst-btn" type="button" ${installable() ? '' : 'hidden'}>${icon('dl')}Install app</button><button id="chpw" type="button">${icon('cog')}Change password</button><hr><button id="out" type="button">${icon('arrow')}Sign out</button></div></details></div></header>
    <main>${inner}</main>${tabbar}</div>`;
   // one dropdown open at a time; close on outside click
-  $$('details.dd').forEach(d => d.addEventListener('toggle', () => { if (d.open) $$('details.dd').forEach(o => o !== d && (o.open = false)); }));
+  // sidebar sections (desktop) stay open; dropdowns elsewhere close each other
+  const inSide = d => matchMedia('(min-width:901px)').matches && d.closest('.pills');
+  $$('details.dd').forEach(d => d.addEventListener('toggle', () => { if (d.open && !inSide(d)) $$('details.dd').forEach(o => o !== d && !inSide(o) && (o.open = false)); }));
   $$('.inst-btn').forEach(b => b.onclick = installApp);
   if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity + (TASKN.notices || 0); $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
   if (PORTAL !== 'admin') { paintMyCount(); startMyPolling(); }
@@ -235,7 +238,7 @@ async function render() {
   try { await (routes[k] || (() => X_ROUTES[k](id)))(); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
-document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => d.open = false); });
+document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => { if (!(matchMedia('(min-width:901px)').matches && d.closest('.pills'))) d.open = false; }); });
 window.addEventListener('hashchange', () => { $$('.modal,.sheet').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
   try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; PARTNER = PORTAL === 'emp' && ME.role !== 'joiner' ? await api('GET', '/api/partner/mine').catch(() => []) : []; } catch { ME = null; }
