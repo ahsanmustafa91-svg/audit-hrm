@@ -455,3 +455,5 @@ main>.head:first-child select,main>.head:first-child input{background:#fff}
 @media(max-width:900px){.top{background:var(--band)}main>.head:first-child::before{border-radius:0 0 28px 28px}.tabbar a.on{color:var(--p);background:#E4F7F0}}
 .btn.chk-btn,.btn.att-btn{background:var(--mint);border-color:var(--mint);color:var(--mintink);font-weight:800}
 .btn.chk-btn:hover,.btn.att-btn:hover{filter:brightness(.96);background:var(--mint)}
+/* content overlapping the heading band must sit above the heading box, or the band catches its clicks */
+main>.head:first-child~*{position:relative;z-index:1}
