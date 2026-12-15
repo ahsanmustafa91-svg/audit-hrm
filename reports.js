@@ -34,7 +34,7 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
       const sc = await scope(u, p.partner); if (!sc) return null;
       const rows = (await q(`SELECT s.code, s.data->'personal'->>'name' name, s.category, coalesce(split_part(s.data->>'section',' › ',1),'') partner, coalesce(split_part(s.data->>'section',' › ',2),'') sub,
         s.data->>'designation' designation, s.data->'contract'->>'status' contract, s.data->>'doj' doj, s.status, mu.name manager FROM staff s LEFT JOIN users mu ON mu.id=${MID}
-        WHERE s.status <> 'Left' AND ${sc.sql} ORDER BY partner, sub, s.code NULLS LAST`)).rows.map(r => ({ ...r, category: { ca_trainee: 'CA trainee', acca: 'ACCA trainee', employee: 'Employee' }[r.category] || r.category }));
+        WHERE s.status <> 'Left' AND ${sc.sql} ORDER BY partner, sub, s.code NULLS LAST`)).rows.map(r => ({ ...r, category: { ca_trainee: 'CA trainee', acca: 'ACCA', employee: 'Employee' }[r.category] || r.category }));
       return { title: `Headcount — ${sc.label}`, columns: [['code', 'Code'], ['name', 'Name'], ['category', 'Category'], ['partner', 'Partner group'], ['sub', 'Sub-section'], ['designation', 'Designation'], ['contract', 'Contract'], ['doj', 'Joined'], ['manager', 'Reporting to'], ['status', 'File status']], rows };
     },
     async attendance(u, p) {

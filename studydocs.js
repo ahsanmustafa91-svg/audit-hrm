@@ -131,7 +131,7 @@ async function build(S) {
       head(d, firm, 'Email ID Creation Request Form', 'To be completed by HR and sent to the IT department for each new employee');
       d.font('Helvetica-Bold').fontSize(11).fillColor(P).text('A. Employee details', 56).moveDown(0.4);
       row(d, ['Full name', 'Staff (GT) code']); row(d, ['Designation', 'Partner group / department']); row(d, ['Date of joining', 'Reporting head', 'Mobile number']);
-      boxes(d, 'Category', ['Employee', 'CA trainee', 'ACCA trainee', 'Intern / temporary']);
+      boxes(d, 'Category', ['Employee', 'CA trainee', 'ACCA', 'Intern / temporary']);
       d.font('Helvetica-Bold').fontSize(11).fillColor(P).text('B. Access requested', 56).moveDown(0.4);
       row(d, ['Requested email ID (e.g. firstname.lastname@)', 'Display name']);
       boxes(d, 'Systems', ['Email', 'Network / domain login', 'Shared drive', 'Audit software', 'Accounting / tax software', 'VPN', 'Printer']);

@@ -21,7 +21,7 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     // onboarding
     for (const r of (await q(`SELECT id, category, data->'personal'->>'name' name, data->>'submitted_at' sub, updated_at FROM staff WHERE status='Submitted' ORDER BY updated_at`)).rows) {
       const age = daysSince(r.sub || r.updated_at);
-      add('Onboarding', { title: `Approve onboarding form — ${r.name}`, detail: `${r.category === 'employee' ? 'Employee' : r.category === 'acca' ? 'ACCA Trainee' : 'CA Trainee'} · submitted ${age ? age + ' day(s) ago' : 'today'}`, link: '#review-' + r.id, needs_manager: true, overdue: age > 2, age, owner: HRM });
+      add('Onboarding', { title: `Approve onboarding form — ${r.name}`, detail: `${r.category === 'employee' ? 'Employee' : r.category === 'acca' ? 'ACCA' : 'CA Trainee'} · submitted ${age ? age + ' day(s) ago' : 'today'}`, link: '#review-' + r.id, needs_manager: true, overdue: age > 2, age, owner: HRM });
     }
     for (const r of (await q(`SELECT id, data->'personal'->>'name' name, created_at, updated_at FROM staff WHERE status='Draft' AND updated_at < now() - interval '7 days' AND EXISTS (SELECT 1 FROM users WHERE staff_id=staff.id AND role='joiner' AND active)`)).rows)
       add('Onboarding', { title: `Joiner has not submitted the form — ${r.name}`, detail: `No change for ${daysSince(r.updated_at)} days. Follow up with them.`, link: '#review-' + r.id, overdue: true, age: daysSince(r.updated_at), owner: { name: r.name, kind: 'person', role: 'New joiner' } });
@@ -129,6 +129,11 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (!due.length) add('Interviews', { title: `Decide interview outcome — ${i.candidate}`, detail: `All feedback in · ${i.position || ''}`, link: '#interview-' + i.id, needs_manager: true, overdue: i.age > 3, age: i.age, owner: HRM });
     }
 
+    // the HR user's own to-dos due today or overdue
+    for (const t of (await q(`SELECT t.id, t.title, t.priority, to_char(t.due_date,'DD Mon') d, (t.due_date < (now() AT TIME ZONE 'Asia/Karachi')::date) overdue, c.name creator, t.created_by
+      FROM todos t LEFT JOIN users c ON c.id=t.created_by WHERE t.assignee_id=$1 AND t.status <> 'done' AND t.due_date <= (now() AT TIME ZONE 'Asia/Karachi')::date ORDER BY t.due_date`, [u.id]).catch(() => ({ rows: [] }))).rows)
+      add('To-dos', { title: `To-do: ${t.title}`, detail: `${t.overdue ? 'Was due ' + t.d : 'Due today'}${t.created_by && t.created_by !== u.id ? ' · from ' + t.creator : ''}`, link: '#todo', overdue: t.overdue, owner: { id: u.id, name: u.name, kind: 'person', role: 'You' } });
+
     // payroll
     for (const r of (await q(`SELECT id, to_char(month,'YYYY-MM') m, status FROM pay_runs WHERE status IN ('pending','approved') ORDER BY month`)).rows)
       add('Payroll', r.status === 'pending' ? { title: `Payroll ${r.m} waiting for approval`, detail: 'An admin (not the preparer) approves it.', link: '#payroll-' + r.id, needs_manager: true, overdue: false, owner: { name: 'Admin (not the preparer)', kind: 'role', role: 'Admin' } }
@@ -137,7 +142,7 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     if (day >= 20 && !(await q('SELECT 1 FROM pay_runs WHERE month=$1', [month + '-01'])).rows[0])
       add('Payroll', { title: `Prepare payroll for ${month}`, detail: 'Copy absences from attendance first, then work it out.', link: '#payroll', overdue: day >= 26, reminder: true, owner: HR });
 
-    const order = ['Onboarding', 'Interviews', 'Probation & confirmation', 'Leave & claims', 'Attendance', 'Payroll'];
+    const order = ['To-dos', 'Onboarding', 'Interviews', 'Probation & confirmation', 'Leave & claims', 'Attendance', 'Payroll'];
     T.sort((a, b) => (b.overdue - a.overdue) || (order.indexOf(a.group) - order.indexOf(b.group)) || ((b.age || 0) - (a.age || 0)));
     return T.map(x => ({ ...x, mine: !x.needs_manager || !mgrOnly }));
   }
@@ -161,6 +166,10 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
       if (i.started) add(T, { group: 'Interviews', title: `Give interview feedback — ${i.candidate}`, detail: `${i.position || 'Candidate'} · interviewed ${i.w}`, link: '#interview-' + i.id, overdue: i.ended && i.age >= 2 });
       else add(T, { group: 'Interviews', title: `Interview — ${i.candidate} · ${i.w}`, detail: [i.position, i.round, i.mode === 'In person' ? (i.venue || 'In person') : i.mode].filter(Boolean).join(' · '), link: '#interview-' + i.id });
     }
+    // personal to-dos due today or overdue
+    for (const t of (await q(`SELECT t.id, t.title, t.priority, to_char(t.due_date,'DD Mon') d, (t.due_date < (now() AT TIME ZONE 'Asia/Karachi')::date) overdue, c.name creator, t.created_by
+      FROM todos t LEFT JOIN users c ON c.id=t.created_by WHERE t.assignee_id=$1 AND t.status <> 'done' AND t.due_date <= (now() AT TIME ZONE 'Asia/Karachi')::date ORDER BY t.due_date`, [u.id]).catch(() => ({ rows: [] }))).rows)
+      add(T, { group: 'To-dos', title: `To-do: ${t.title}`, detail: `${t.overdue ? 'Was due ' + t.d : 'Due today'}${t.created_by && t.created_by !== u.id ? ' · from ' + t.creator : ''}${t.priority === 'high' ? ' · high priority' : ''}`, link: '#todo', overdue: t.overdue });
     const team = (await q("SELECT id FROM staff WHERE NULLIF(NULLIF(data->>'manager_id',''),'null')::int=$1", [u.id])).rows.map(r => r.id);
     if (team.length) {
       const lv = (await q(`SELECT count(*)::int n, coalesce(max(now()::date - created_at::date),0)::int oldest FROM leave_requests WHERE status='Pending' AND staff_id = ANY($1)`, [team])).rows[0];

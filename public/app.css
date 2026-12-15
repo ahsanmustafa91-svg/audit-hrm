@@ -457,3 +457,16 @@ main>.head:first-child select,main>.head:first-child input{background:#fff}
 .btn.chk-btn:hover,.btn.att-btn:hover{filter:brightness(.96);background:var(--mint)}
 /* content overlapping the heading band must sit above the heading box, or the band catches its clicks */
 main>.head:first-child~*{position:relative;z-index:1}
+/* to-dos board */
+.td-quick{display:flex;gap:8px;align-items:center;padding:10px;margin-bottom:14px}.td-quick input[name=title]{flex:1}.td-quick input[type=date]{width:170px;flex:none}
+.td-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.td-col{background:var(--card2);border-radius:22px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:120px}
+.td-colh{display:flex;justify-content:space-between;align-items:center;padding:2px 6px}
+.td-card{padding:14px!important;margin:0!important;display:flex;flex-direction:column;gap:8px;border-left:4px solid transparent}
+.td-card.hi{border-left-color:var(--bad)}
+.td-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.td-top b{font-size:14.5px;line-height:1.35}
+.td-notes{margin:0;white-space:pre-line}
+.td-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.td-acts{display:flex;gap:6px;flex-wrap:wrap}
+.td-empty{margin:4px 6px}
+@media(max-width:900px){.td-board{grid-template-columns:1fr}.td-quick{flex-wrap:wrap}.td-quick input[name=title]{flex:1 1 100%}.td-quick input[type=date]{width:auto;flex:1}}

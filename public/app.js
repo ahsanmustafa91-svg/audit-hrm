@@ -2,7 +2,7 @@
 /* ================= constants ================= */
 const CATS = {
   ca_trainee: { t: 'CA Trainee', d: 'ICAP articleship. Needs your ICAP CRN (registration number).', reg: 'icap_crn', regLabel: 'ICAP CRN (registration number)', crit: ['ICAP registration (CRN) and articleship registration letter', 'Intermediate / graduation certificates', 'CNIC and 2 photos'] },
-  acca: { t: 'ACCA Trainee', d: 'ACCA student or affiliate. Needs your ACCA registration number.', reg: 'acca_no', regLabel: 'ACCA registration number', crit: ['ACCA registration number and latest status report', 'Academic certificates', 'CNIC and 2 photos'] },
+  acca: { t: 'ACCA', d: 'ACCA student or affiliate. Needs your ACCA registration number.', reg: 'acca_no', regLabel: 'ACCA registration number', crit: ['ACCA registration number and latest status report', 'Academic certificates', 'CNIC and 2 photos'] },
   employee: { t: 'Employee', d: 'Qualified or experienced staff joining on a contract or permanent basis.', reg: null, crit: ['Degrees and professional membership (if any)', 'Experience letters and references', 'CNIC and 2 photos'] },
 };
 const catName = c => CATS[c]?.t || (c ? c.charAt(0).toUpperCase() + c.slice(1) : '—');
@@ -159,7 +159,7 @@ const IC = {
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.grid}</svg>`;
 const NAVICON = { dash: 'dash', tasks: 'bell', mytasks: 'check', staff: 'users', team: 'team', new: 'plus', onboard: 'clip', confirm: 'badge', reviews: 'pen', studypack: 'book', study: 'book',
   attendance: 'clock', attend: 'clock', teamatt: 'clock', clients: 'brief', leave: 'cal', myleave: 'cal', payroll: 'wallet', payslips: 'wallet', claims: 'receipt', myclaims: 'receipt',
-  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', increments: 'badge', exits: 'arrow', exit: 'arrow', overtime: 'clock', teamot: 'clock', myot: 'clock', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet', interviews: 'cal' };
+  settings: 'cog', approvals: 'check', home: 'home', me: 'user', my: 'form', partner: 'dash', partners: 'dash', increments: 'badge', exits: 'arrow', exit: 'arrow', overtime: 'clock', teamot: 'clock', myot: 'clock', timesheet: 'clock', timesheets: 'clock', tsapprove: 'check', tsreport: 'brief', trainees: 'book', articles: 'book', cpd: 'badge', mycpd: 'badge', calendar: 'cal', news: 'bell', idcard: 'badge', reports: 'form', hrpack: 'form', certs: 'form', pf: 'wallet', mypf: 'wallet', interviews: 'cal', todo: 'check' };
 // initials avatar, tinted from the firm purples
 const AVT = ['#E4DAF2', '#EADCF0', '#DDE0F6', '#EFE3F7', '#E1D6EE'];
 function avatar(name, cls = '', photo) {
@@ -169,7 +169,7 @@ function avatar(name, cls = '', photo) {
 }
 function navItems() {
   const r = ME.role;
-  if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'],
+  if (PORTAL === 'admin') return [['dash', 'Dashboard'], ['tasks', 'Pending tasks'], ['todo', 'To-dos'],
     { k: 'people', t: 'People', i: 'users', items: [['staff', 'Staff'], ['partners', 'Partner dashboards'], ['new', 'New entrant'], ['interviews', 'Interviews'], ['onboard', 'Onboarding approvals'], ['confirm', 'Probation & confirmation'], ['increments', 'Promotions & increments'], ['exits', 'Exits & clearance'], ['trainees', 'Trainees & articles'], ['cpd', 'CPD'], ['studypack', 'Study pack'], ['news', 'Announcements']] },
     { k: 'time', t: 'Time & leave', i: 'cal', items: [['attendance', 'Attendance'], ['overtime', 'Overtime'], ['timesheets', 'Timesheets'], ['calendar', 'Team calendar'], ['clients', 'Clients & teams'], ['leave', 'Leave']] },
     { k: 'pay', t: 'Payroll', i: 'wallet', items: [['payroll', 'Payroll'], ['pf', 'Provident fund'], ['claims', 'Reimbursements']] },
@@ -179,8 +179,8 @@ function navItems() {
   const pd = PARTNER.length ? [['partner', 'Partner dashboard']] : [];
   const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['teamot', 'Team overtime'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
   const rpt = PARTNER.length ? [['increments', 'Promotions & increments'], ['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
-  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...(ME.interviews ? [['interviews', 'My interviews']] : []), ...rpt, ['news', 'Announcements']] }];
-  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
+  if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['todo', 'To-dos'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...(ME.interviews ? [['interviews', 'My interviews']] : []), ...rpt, ['news', 'Announcements']] }];
+  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['todo', 'To-dos'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
   const mine = [['myot', 'My overtime'], ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ...(ME.interviews ? [['interviews', 'My interviews']] : []), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
   const team = [...lead, ...(LIFE.tasks.length || r === 'manager' ? [['reviews', 'Reviews & signing']] : []), ...rpt];
   return [...main, ...(team.length ? [{ k: 'team', t: 'Team', i: 'team', items: team }] : []), { k: 'more', t: 'More', i: 'grid', items: mine }];
@@ -1399,8 +1399,8 @@ async function vLeaveHR() {
     const t = await api('GET', '/api/leave/types');
     body = `<div class="card scroll"><table><thead><tr><th>Leave type</th><th class="num">Days / year</th><th>Paid</th><th>Only for</th><th title="For CA trainees these types all come out of the one ICAP allowance">Counts toward ICAP allowance</th><th>Active</th><th></th></tr></thead><tbody>
      ${t.map(x => `<tr data-lt="${x.id}"><td><input name="name" value="${esc(x.name)}"></td><td><input name="days" type="number" min="0" value="${+x.days}" style="max-width:100px"></td><td><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}></td>
-     <td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees'], ['employee,acca', 'Employees + ACCA trainees']].map(([k, v]) => `<option value="${k}" ${x.category === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" ${x.trainee_pool !== false ? 'checked' : ''}></td><td><input type="checkbox" name="active" ${x.active ? 'checked' : ''}></td><td><button class="btn sm" data-lsave>Save</button></td></tr>`).join('')}
-     <tr data-lt=""><td><input name="name" placeholder="New leave type"></td><td><input name="days" type="number" min="0" value="0" style="max-width:100px"></td><td><input type="checkbox" name="paid" checked></td><td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA + ACCA trainees'], ['employee,acca', 'Employees + ACCA trainees']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" checked></td><td></td><td><button class="btn sm" data-lsave>Add</button></td></tr></tbody></table>
+     <td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA trainees + ACCA'], ['employee,acca', 'Employees + ACCA']].map(([k, v]) => `<option value="${k}" ${x.category === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" ${x.trainee_pool !== false ? 'checked' : ''}></td><td><input type="checkbox" name="active" ${x.active ? 'checked' : ''}></td><td><button class="btn sm" data-lsave>Save</button></td></tr>`).join('')}
+     <tr data-lt=""><td><input name="name" placeholder="New leave type"></td><td><input name="days" type="number" min="0" value="0" style="max-width:100px"></td><td><input type="checkbox" name="paid" checked></td><td><select name="category"><option value="">All staff</option>${[...Object.entries(CATS).map(([k, v]) => [k, v.t + ' only']), ['ca_trainee,acca', 'CA trainees + ACCA'], ['employee,acca', 'Employees + ACCA']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></td><td><input type="checkbox" name="trainee_pool" checked></td><td></td><td><button class="btn sm" data-lsave>Add</button></td></tr></tbody></table>
      <p class="small muted">Defaults follow common Pakistani practice (14 annual, 10 casual, 8 sick). Adjust to your firm's policy. Unpaid leave is deducted in payroll. CA trainees do not get these yearly figures: every paid type ticked "Counts toward ICAP allowance" comes out of one allowance for the whole training period (set in Trainees › Requirements, default 130 days).</p></div>`;
   }
   shell(`<div class="head"><h1>Leave management</h1><div class="acts"><button class="btn" id="onb">Record leave for staff</button></div></div>
@@ -2050,7 +2050,7 @@ async function vTrainees(id) {
   const nav = 'trainees'; loading(nav);
   const rows = await api('GET', '/api/articles');
   const alerts = rows.filter(r => r.alerts.some(a => a.level));
-  shell(`<div class="head"><div><h1>Trainees & articles</h1><p class="muted">Training contracts, practical hours and exam progress for CA and ACCA trainees.</p></div>${canApprove() ? '<div class="acts"><button class="btn ghost" id="req">Requirements</button></div>' : ''}</div>
+  shell(`<div class="head"><div><h1>Trainees & articles</h1><p class="muted">Training contracts, practical hours and exam progress for CA trainees and ACCA.</p></div>${canApprove() ? '<div class="acts"><button class="btn ghost" id="req">Requirements</button></div>' : ''}</div>
   <div class="grid g4"><div class="card ktile"><h3>Trainees</h3><div class="num">${rows.length}</div><div class="sub">${rows.filter(r => r.body === 'ICAP').length} ICAP · ${rows.filter(r => r.body === 'ACCA').length} ACCA</div></div>
    <div class="card ktile"><h3>Needing attention</h3><div class="num" style="color:${alerts.length ? 'var(--bad)' : 'inherit'}">${alerts.length}</div><div class="sub">Contract ending, hours behind or details missing</div></div>
    <div class="card ktile"><h3>Papers passed</h3><div class="num">${rows.reduce((a, r) => a + r.passed.length, 0)}</div><div class="sub">Across all trainees</div></div>
@@ -2500,7 +2500,7 @@ async function vIncLetter(id) {
 }
 
 /* ======================= INTERVIEWS & NOTIFICATIONS ======================= */
-const IV_MODES = ['In person', 'Online', 'Phone'], IV_CATS = ['CA Trainee', 'ACCA Trainee', 'Employee', 'Other'], IV_RECS = ['Hire', 'Next round', 'Hold', 'Reject'], IV_OUT = ['Selected', 'Next round', 'On hold', 'Rejected', 'No show'];
+const IV_MODES = ['In person', 'Online', 'Phone'], IV_CATS = ['CA Trainee', 'ACCA', 'Employee', 'Other'], IV_RECS = ['Hire', 'Next round', 'Hold', 'Reject'], IV_OUT = ['Selected', 'Next round', 'On hold', 'Rejected', 'No show'];
 const IV_REM = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [1440, '1 day'], [2880, '2 days']];
 const remText = m => (IV_REM.find(r => r[0] === m) || [0, m % 1440 === 0 ? m / 1440 + ' days' : m % 60 === 0 ? m / 60 + ' hours' : m + ' minutes'])[1];
 const pkParts = ts => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).map(x => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
@@ -2603,6 +2603,49 @@ async function vInterview(id) {
     try { await api('POST', `/api/interviews/${i.id}/outcome`, { outcome: f.outcome.value, note: f.note.value }); toast('Outcome recorded'); vInterview(id); } catch (er) { $('#oce').textContent = er.message; } };
 }
 
+/* ======================= TO-DOS (task manager for every login) ======================= */
+let todoTab = 'mine', TODO_PPL = null;
+const TD_COLS = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
+const tdDue = t => { if (!t.due_date) return ''; const d = t.due_date, td = today(), over = d < td && t.status !== 'done';
+  return `<span class="pill ${over ? 'bad' : d === td && t.status !== 'done' ? 'warn' : 'soft'}">${over ? 'Overdue · ' : d === td ? 'Today · ' : ''}${fdate(d)}</span>`; };
+async function todoForm(t, after) {
+  TODO_PPL = TODO_PPL || await api('GET', '/api/todos/people');
+  const canReassign = !t || t.created_by === ME.id;
+  modal(`<h2>${t ? 'Edit task' : 'New task'}</h2><form id="tdf" class="grid">
+   <label class="f">Task<input name="title" required maxlength="200" value="${esc(t?.title || '')}" placeholder="e.g. Send engagement letter to Lucky Cement"></label>
+   <div class="grid g3"><label class="f">Assign to<select name="assignee_id" ${canReassign ? '' : 'disabled'}>${TODO_PPL.map(p => `<option value="${p.id}" ${(t ? t.assignee_id : ME.id) === p.id ? 'selected' : ''}>${p.id === ME.id ? 'Me' : esc(p.name)}${p.designation && p.id !== ME.id ? ' · ' + esc(p.designation) : ''}</option>`).join('')}</select></label>
+   <label class="f">Due date<input type="date" name="due_date" value="${esc(t?.due_date || '')}"></label>
+   <label class="f">Priority<select name="priority">${[['low', 'Low'], ['normal', 'Normal'], ['high', 'High']].map(([k, v]) => `<option value="${k}" ${(t?.priority || 'normal') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+   <label class="f">Notes<textarea name="notes" rows="4" placeholder="Details, links, what done looks like…">${esc(t?.notes || '')}</textarea></label>
+   ${t ? `<p class="small muted" style="margin:0">Created by ${esc(t.creator_name || '—')} · ${fmtT(t.created_at)}</p>` : '<p class="small muted" style="margin:0">If you assign it to someone else, they get a notification and see it in their To-dos.</p>'}
+   <p class="err" id="tde"></p><div class="actions">${t && t.created_by === ME.id ? '<button type="button" class="btn ghost" id="tdd">Delete</button>' : '<span></span>'}<span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">${t ? 'Save' : 'Add task'}</button></span></div></form>`, (m, close) => {
+    const f = m.querySelector('#tdf');
+    f.onsubmit = async e => { e.preventDefault(); try { await api('POST', '/api/todos', { id: t?.id, title: f.title.value, notes: f.notes.value, due_date: f.due_date.value, priority: f.priority.value, assignee_id: +f.assignee_id.value }); close(); toast(t ? 'Saved' : 'Task added'); after(); } catch (er) { m.querySelector('#tde').textContent = er.message; } };
+    const del = m.querySelector('#tdd'); if (del) del.onclick = () => { close(); ask('Delete this task?', async () => { await api('DELETE', '/api/todos/' + t.id); toast('Deleted'); after(); }, 'Delete'); };
+  });
+}
+async function vTodo() {
+  const nav = 'todo'; loading(nav);
+  const all = await api('GET', '/api/todos');
+  const list = todoTab === 'mine' ? all.filter(t => t.assignee_id === ME.id) : all.filter(t => t.created_by === ME.id && t.assignee_id !== ME.id);
+  const openMine = all.filter(t => t.assignee_id === ME.id && t.status !== 'done'), byMe = all.filter(t => t.created_by === ME.id && t.assignee_id !== ME.id && t.status !== 'done');
+  const card = t => `<div class="card td-card ${t.priority === 'high' ? 'hi' : ''}" data-td="${t.id}">
+    <div class="td-top"><b>${esc(t.title)}</b>${t.priority === 'high' ? '<span class="pill bad">High</span>' : t.priority === 'low' ? '<span class="pill grey">Low</span>' : ''}</div>
+    ${t.notes ? `<p class="small muted td-notes">${esc(t.notes.slice(0, 140))}${t.notes.length > 140 ? '…' : ''}</p>` : ''}
+    <div class="td-meta">${tdDue(t)}<span class="small muted">${todoTab === 'mine' ? (t.created_by && t.created_by !== ME.id ? 'From ' + esc(t.creator_name) : 'My task') : 'To ' + esc(t.assignee_name)}</span></div>
+    <div class="td-acts">${t.status === 'todo' ? `<button class="btn sm ghost" data-ts="doing">Start</button><button class="btn sm" data-ts="done">Done</button>` : t.status === 'doing' ? `<button class="btn sm ghost" data-ts="todo">Back</button><button class="btn sm" data-ts="done">Done</button>` : `<button class="btn sm ghost" data-ts="todo">Reopen</button>`}<button class="btn sm ghost" data-te>Edit</button></div></div>`;
+  shell(`<div class="head"><div><h1>To-dos</h1><p class="muted">Your own task list. Add tasks for yourself or assign them to anyone in the firm. Tasks due today or overdue also appear in ${PORTAL === 'admin' ? 'Pending tasks' : 'My tasks'}.</p></div><div class="acts"><button class="btn" id="tdn">+ New task</button></div></div>
+  <div class="tabs" style="margin-bottom:14px"><button class="${todoTab === 'mine' ? 'on' : ''}" data-tt3="mine">Assigned to me (${openMine.length})</button><button class="${todoTab === 'byme' ? 'on' : ''}" data-tt3="byme">Assigned by me (${byMe.length})</button></div>
+  <form id="tdq" class="card td-quick"><input name="title" placeholder="${todoTab === 'mine' ? 'Quick add: type a task and press Enter' : 'Quick add for someone: use + New task to choose who'}" maxlength="200" ${todoTab === 'mine' ? '' : 'disabled'}><input type="date" name="due_date" aria-label="Due date" ${todoTab === 'mine' ? '' : 'disabled'}><button class="btn" ${todoTab === 'mine' ? '' : 'disabled'}>Add</button></form>
+  <div class="td-board">${TD_COLS.map(([k, n]) => { const items = list.filter(t => t.status === k); return `<section class="td-col"><div class="td-colh"><b>${n}</b><span class="pill soft">${items.length}</span></div>${items.map(card).join('') || `<p class="small muted td-empty">${k === 'done' ? 'Finished tasks show here for 30 days.' : 'Nothing here.'}</p>`}</section>`; }).join('')}</div>`, nav);
+  $$('[data-tt3]').forEach(b => b.onclick = () => { todoTab = b.dataset.tt3; vTodo(); });
+  $('#tdn').onclick = () => todoForm(null, vTodo);
+  $('#tdq').onsubmit = guard(async e => { e.preventDefault(); const f = e.target; if (!f.title.value.trim()) return; await api('POST', '/api/todos', { title: f.title.value, due_date: f.due_date.value }); vTodo(); loadMyTasks(); });
+  $$('[data-td]').forEach(c => { const t = all.find(x => x.id === +c.dataset.td);
+    c.querySelectorAll('[data-ts]').forEach(b => b.onclick = guard(async () => { await api('POST', `/api/todos/${t.id}/status`, { status: b.dataset.ts }); if (b.dataset.ts === 'done') toast('Done'); vTodo(); loadMyTasks(); }));
+    c.querySelector('[data-te]').onclick = () => todoForm(t, vTodo); });
+}
+
 /* ======================= ROUTES ======================= */
 const X_ROUTES = {
   exits: id => vExits(id ? +id : null), exit: () => vMyExit(), exitclear: id => vExitClear(+id), exitletter: id => vExitLetter(id),
@@ -2611,9 +2654,9 @@ const X_ROUTES = {
   increments: () => vIncrements(), incletter: id => vIncLetter(+id),
   overtime: () => vOvertime(), teamot: () => vOvertime(), myot: () => vMyOt(),
   calendar: () => vCalendar(), news: () => vNews(), idcard: id => vIdCard(id), reports: () => vReports(), hrpack: () => vHrPack(),
-  interviews: () => vInterviews(), interview: id => vInterview(+id), certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
+  todo: () => vTodo(), interviews: () => vInterviews(), interview: id => vInterview(+id), certs: id => vCerts(id), salcert: id => vSalCert(id), taxcert: id => vTaxCert(id), pf: id => vPF(id ? +id : null), mypf: () => vPFLedger(null),
 };
-const X_ADMIN = ['interviews', 'interview', 'increments', 'incletter', 'overtime', 'exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
-const X_EMP = ['interviews', 'interview', 'increments', 'incletter', 'teamot', 'myot', 'exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
+const X_ADMIN = ['todo', 'interviews', 'interview', 'increments', 'incletter', 'overtime', 'exits', 'exitletter', 'timesheets', 'trainees', 'cpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'pf'];
+const X_EMP = ['todo', 'interviews', 'interview', 'increments', 'incletter', 'teamot', 'myot', 'exit', 'exitclear', 'exitletter', 'timesheet', 'tsapprove', 'tsreport', 'trainees', 'articles', 'mycpd', 'calendar', 'news', 'idcard', 'reports', 'hrpack', 'certs', 'salcert', 'taxcert', 'mypf'];
 
 }

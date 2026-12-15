@@ -27,7 +27,7 @@ const isHR = u => u && ['admin', 'hrmanager', 'hr'].includes(u.role);
 const canApprove = u => u && ['admin', 'hrmanager'].includes(u.role);
 const REG_TYPES = {
   ca_trainee: { name: 'CA Trainee', number: 'icap_crn', numberLabel: 'ICAP CRN (registration number)' },
-  acca: { name: 'ACCA Trainee', number: 'acca_no', numberLabel: 'ACCA registration number' },
+  acca: { name: 'ACCA', number: 'acca_no', numberLabel: 'ACCA registration number' },
   employee: { name: 'Employee', number: null },
 };
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
@@ -111,7 +111,7 @@ app.post('/api/register', wrap(async (req, res) => {
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || pass.length < 8) return bad(res, 'Enter your name, a valid email and a password of at least 8 characters');
   if ((await q('SELECT 1 FROM users WHERE lower(email)=$1', [email])).rows[0]) return bad(res, 'An account with this email already exists');
   const type = REG_TYPES[req.body.category] ? req.body.category : null;
-  if (!type) return bad(res, 'Choose how you are joining: CA Trainee, ACCA Trainee or Employee');
+  if (!type) return bad(res, 'Choose how you are joining: CA Trainee, ACCA or Employee');
   const regNo = String(req.body.reg_no || '').trim().toUpperCase();
   if (REG_TYPES[type].number && !/^[A-Z0-9\-\/]{4,20}$/.test(regNo)) return bad(res, `Enter your ${REG_TYPES[type].numberLabel}`);
   if (regNo && (await q("SELECT 1 FROM staff WHERE data->'prof'->>$1 = $2", [REG_TYPES[type].number, regNo])).rows[0]) return bad(res, 'Someone has already registered with this registration number. Please contact HR.');
@@ -403,6 +403,7 @@ const timesheets = require('./timesheets')(app, { q, auth, wrap, bad, log, isHR 
 const dev = require('./development')(app, { q, auth, wrap, bad, log, settings, isHR });
 const comms = require('./comms')(app, { q, auth, wrap, bad, log, settings, isHR, secret: SECRET, tasks });
 const interviews = require('./interviews')(app, { q, auth, wrap, bad, log, upload, sendTo: comms.sendTo });
+const todos = require('./todos')(app, { q, auth, wrap, bad, log, notify: interviews.notify });
 const inc = require('./increments')(app, { q, pool, auth, wrap, bad, log, settings, isHR, canApprove });
 const ot = require('./overtime')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove });
 const reports = require('./reports')(app, { q, auth, wrap, bad, log, settings, isHR, canApprove, dev, ot });
@@ -563,8 +564,10 @@ init(bcrypt).then(async () => {
   await q(require('./onboarding').SCHEMA);
   await lifecycle.init();
   await tasks.init();
-  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await interviews.init(); await reports.init(); await ot.init(); await inc.init();
+  await exitsMod.init(); await timesheets.init(); await dev.init(); await comms.init(); await interviews.init(); await todos.init(); await reports.init(); await ot.init(); await inc.init();
   await require('./cleanstart')({ q, settings });
+  await require('./seedpartner')({ q, settings, allotCode, DEFAULT_SUBS: attendance.DEFAULT_SUBS });
+  await q("UPDATE interviews SET category='ACCA' WHERE category='ACCA Trainee'").catch(() => {});
   const sd = require('./studydocs')(q, settings);
   // build the standard study-pack PDFs after the server is up, so a slow instance never blocks startup
   setTimeout(() => { const t0 = Date.now(); sd.seed().then(n => n && console.log(`Study pack: ${n} standard documents added in ${Date.now() - t0} ms`)).catch(e => console.error('Study pack documents failed:', e.message)); }, 3000);

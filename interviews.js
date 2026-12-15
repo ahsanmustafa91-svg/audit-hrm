@@ -4,7 +4,7 @@
    the HR Manager records the outcome. No emails: in-app notifications (bell) plus phone notifications when switched on. */
 const TZ = 'Asia/Karachi';
 const MODES = ['In person', 'Online', 'Phone'];
-const CATS = ['CA Trainee', 'ACCA Trainee', 'Employee', 'Other'];
+const CATS = ['CA Trainee', 'ACCA', 'Employee', 'Other'];
 const RECS = ['Hire', 'Next round', 'Hold', 'Reject'];
 const OUTCOMES = ['Selected', 'Next round', 'On hold', 'Rejected', 'No show'];
 const REMIND_MAX = 7 * 24 * 60;
