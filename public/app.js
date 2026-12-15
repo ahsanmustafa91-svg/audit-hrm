@@ -152,6 +152,7 @@ const IC = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
   grid: '<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
   arrow: '<path d="M7 17 17 7M9 7h8v8"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   form: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   dl: '<path d="M12 4v11m-4-4 4 4 4-4"/><path d="M5 20h14"/>',
 };
@@ -279,7 +280,7 @@ async function vDashLive(silent) {
   const grp = d.groups.find(g => String(g.id) === String(dashF.partner));
   const apprList = dashF.appr === 'leave' ? d.leave : d.claims;
   shell(`<div class="head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${esc(ME.name.split(' ')[0])}!</h1><p class="muted">${grp ? `Showing <b>${esc(grp.name)}</b>` : 'Whole firm'} · <span class="live"><i></i>Live</span> <span id="upd">updated just now</span></p></div>
-   <div class="acts"><button class="btn ghost sm" id="refr" title="Refresh now">↻ Refresh</button><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div></div>
+   <div class="acts"><button class="btn ghost" id="refr" title="Refresh now">${icon('refresh')}Refresh</button><button class="btn ghost" id="invite">Invite joiner</button><a class="btn" href="#new">+ New entrant</a></div></div>
   <div class="tabs sx" style="margin-bottom:16px;max-width:100%">${[['', 'All groups'], ...d.groups.map(g => [String(g.id), g.name])].map(([k, t]) => `<button class="${String(dashF.partner) === k ? 'on' : ''}" data-dp="${k}">${esc(t)}</button>`).join('')}</div>
   <div class="grid g4">
    <button class="card ktile tbtn" data-k="head"><div class="cardhd"><h3>Headcount</h3><span class="arrow">${icon('arrow')}</span></div>
