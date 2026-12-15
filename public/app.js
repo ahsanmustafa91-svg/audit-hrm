@@ -193,7 +193,7 @@ function shell(inner, cur) {
   cur = NAVALIAS[cur] && !flatNav().some(([k]) => k === cur) ? NAVALIAS[cur] : cur;
   const nav = navItems(), countKey = PORTAL === 'admin' ? 'tasks' : 'mytasks', cnt = PORTAL === 'admin' ? 'tcount' : 'tcount mcount';
   const link = ([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}<span class="lbl">${t}</span>${k === countKey ? `<b class="${cnt}" hidden></b>` : ''}</a>`;
-  const side = matchMedia('(min-width:901px)').matches;
+  const side = false; // top-bar navigation: no sidebar sections kept open
   const pills = nav.map(x => Array.isArray(x) ? link(x) : `<details class="dd ${x.items.some(([k]) => k === cur) ? 'on' : ''}"${side && x.items.some(([k]) => k === cur) ? ' open' : ''}><summary>${icon(x.i)}<span class="lbl">${x.t}</span></summary><div class="menu">${x.items.map(([k, t]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${icon(NAVICON[k])}${t}</a>`).join('')}</div></details>`).join('');
   const tabKeys = PORTAL === 'admin' ? [['dash', 'Home'], ['tasks', 'Tasks'], ['staff', 'Staff'], ['attendance', 'Attendance']]
     : ME.role === 'joiner' ? [] : PARTNER.length ? [['partner', 'Section'], ['mytasks', 'Tasks'], ['tsapprove', 'Approve'], ['calendar', 'Calendar']] : ME.staff_id ? [['home', 'Home'], ['attend', 'Attendance'], ['myleave', 'Leave'], ['mytasks', 'Tasks']] : [['mytasks', 'Tasks'], ['reviews', 'Reviews']];
@@ -208,7 +208,7 @@ function shell(inner, cur) {
    <main>${inner}</main>${tabbar}</div>`;
   // one dropdown open at a time; close on outside click
   // sidebar sections (desktop) stay open; dropdowns elsewhere close each other
-  const inSide = d => matchMedia('(min-width:901px)').matches && d.closest('.pills');
+  const inSide = () => false;
   $$('details.dd').forEach(d => d.addEventListener('toggle', () => { if (d.open && !inSide(d)) $$('details.dd').forEach(o => o !== d && !inSide(o) && (o.open = false)); }));
   $$('.inst-btn').forEach(b => b.onclick = installApp);
   if (PORTAL === 'admin' && isHR()) { const n = TASKN.tasks + TASKN.new_activity + (TASKN.notices || 0); $$('.tcount').forEach(b => { b.textContent = n || ''; b.hidden = !n; b.classList.toggle('hot', TASKN.overdue > 0); }); startTaskPolling(); }
@@ -238,7 +238,7 @@ async function render() {
   try { await (routes[k] || (() => X_ROUTES[k](id)))(); } catch (e) { shell(`<div class="errs">${esc(e.message)}</div>`, k); }
   if (ME?.must_change && !$('.modal')) forceChange();
 }
-document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => { if (!(matchMedia('(min-width:901px)').matches && d.closest('.pills'))) d.open = false; }); });
+document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => { d.open = false; }); });
 window.addEventListener('hashchange', () => { $$('.modal,.sheet').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
   try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; PARTNER = PORTAL === 'emp' && ME.role !== 'joiner' ? await api('GET', '/api/partner/mine').catch(() => []) : []; } catch { ME = null; }
@@ -975,7 +975,7 @@ async function vHome() {
   <div class="grid g21">
    <div class="card"><div class="cardhd"><div><h2>Today's attendance</h2><p class="small muted" style="margin:2px 0 0">Office starts ${esc(at?.rules.start_time || '09:00')}${t?.in_place ? ' · ' + esc(t.in_place) : ''}</p></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
     <div class="today3"><div><b>${esc(t?.in_time || '--:--')}</b><span>Check in${t?.late ? ' · <span class="down">late</span>' : ''}</span></div><div><b>${esc(t?.out_time || '--:--')}</b><span>Check out</span></div><div><b>${dur(work)}</b><span>Working hrs</span></div></div>
-    ${state === 'in' || state === 'out' ? `<a class="btn soft" style="width:100%" href="#attend">${state === 'in' ? 'Check in' : 'Check out'} ${icon('clock')}</a>` : state === 'leave' ? `<p class="pill ok" style="display:block;text-align:center">On ${esc(at.on_leave)} today</p>` : state === 'done' ? '<p class="pill ok" style="display:block;text-align:center">Done for today</p>' : ''}</div>
+    ${state === 'in' || state === 'out' ? `<a class="btn soft chk-btn" style="width:100%" href="#attend">${state === 'in' ? 'Check in' : 'Check out'} ${icon('clock')}</a>` : state === 'leave' ? `<p class="pill ok" style="display:block;text-align:center">On ${esc(at.on_leave)} today</p>` : state === 'done' ? '<p class="pill ok" style="display:block;text-align:center">Done for today</p>' : ''}</div>
    <div class="grid g2 keep2">
     <a class="card qt" href="#myleave"><span class="ic" style="background:#EFE7FA;color:var(--p)">${icon('cal')}</span><div><b>${left}</b><span>Leave days left</span></div></a>
     <a class="card qt" href="#mytasks"><span class="ic" style="background:#FCEFD9;color:var(--warn)">${icon('check')}</span><div><b>${MYT.tasks.length}</b><span>Tasks pending</span></div></a>

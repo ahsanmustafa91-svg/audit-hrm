@@ -1,17 +1,17 @@
-/* Audit Firm HRM — "Lilac" look: soft lilac canvas, very rounded white cards, sidebar navigation on desktop,
-   floating bottom bar on phones, Plus Jakarta Sans type. Purple stays the brand colour (#4F2D7F). */
+/* Audit Firm HRM — "Orchid band" look: purple top bar and a purple band behind each page heading that the cards
+   overlap, mint (#3CC59A) for the active item and good news, rounded white cards, Manrope type. Purple stays the brand colour. */
 :root{color-scheme:light;
   --p:#4F2D7F;--p2:#7B5DA8;--p3:#EFE7FB;--p4:#CFC4E6;--p5:#E4D8F6;
-  --bg:#F1ECFA;--card:#FFFFFF;--card2:#FAF7FE;--ink:#241A35;--mute:#6B6080;--line:#ECE6F6;--line2:#DDD3EE;
+  --bg:#F7F6FA;--card:#FFFFFF;--card2:#FAF9FC;--ink:#1D1A26;--mute:#6E6880;--line:#EEEAF4;--line2:#E0DAEA;
   --ok:#2E8B57;--okbg:#E3F3E8;--warn:#A86200;--warnbg:#FCEFD9;--bad:#C0392B;--badbg:#FCE7E4;
   /* chart tints: all purple family */
   --c1:#4F2D7F;--c2:#9B84C9;--c3:#C9B8E6;--c4:#E6DDF3;--c5:#B48ACF;--c6:#8C9BE0;
   --r:24px;--r2:16px;--shadow:0 2px 10px rgba(79,45,127,.05)}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--bg)}
-body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;font-feature-settings:"tnum" 0;overflow-x:clip;
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;font-feature-settings:"tnum" 0;overflow-x:clip;
   background:var(--bg)}
-h1,h2,h3{font-family:'Plus Jakarta Sans',sans-serif;line-height:1.15;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.01em}
+h1,h2,h3{font-family:Manrope,sans-serif;line-height:1.15;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.01em}
 h1{font-size:32px;font-weight:600}h2{font-size:19px}h3{font-size:15px}
 a{color:var(--p)}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -41,7 +41,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .login .form{padding:48px 6vw;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:540px}
 .mark{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;color:#fff;letter-spacing:-.01em}
 .mark i{width:30px;height:30px;border-radius:50%;border:7px solid #CFC4E6;border-right-color:#fff;display:inline-block;flex:none}
-.mark small{display:block;font:500 11px 'Plus Jakarta Sans',sans-serif;color:#C9BCE0;margin-top:1px;letter-spacing:0}
+.mark small{display:block;font:500 11px Manrope,sans-serif;color:#C9BCE0;margin-top:1px;letter-spacing:0}
 .tabs{display:inline-flex;gap:4px;background:#fff;border:1px solid var(--line);padding:4px;border-radius:999px;flex-wrap:nowrap;max-width:100%!important;overflow-x:auto;scrollbar-width:none;vertical-align:middle}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:0 0 auto;min-height:38px;border:0;border-radius:999px;background:transparent;cursor:pointer;font-weight:600;padding:0 16px;white-space:nowrap;color:var(--mute)}
 .tabs button:hover{color:var(--p)}
@@ -399,30 +399,7 @@ input,select,textarea{border-radius:14px}
 .modal .card{border-radius:28px}
 .tabbar{border:0!important;border-radius:22px!important}
 .tabbar a.on{border-radius:14px}
-/* desktop: navigation as a left sidebar card */
-@media(min-width:901px){
-  .shell{display:grid;grid-template-columns:252px minmax(0,1fr);align-items:start}
-  .top{position:sticky;top:16px;margin:16px 0 16px 16px;min-height:calc(100vh - 32px);flex-direction:column;align-items:stretch;gap:10px;padding:20px 14px 14px;background:var(--card);border:0;border-radius:28px;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:var(--shadow)}
-  .top .mark{padding:0 8px 8px;margin:0;font-size:17px}
-  .top .mark small{display:block}
-  .pills{flex-direction:column;align-items:stretch;margin:0;padding:0;background:none;border:0;box-shadow:none;gap:2px;flex:1}
-  .pills>a,.pills>details>summary{display:flex;border-radius:14px;min-height:44px;padding:0 14px;justify-content:flex-start;color:var(--mute);gap:10px}
-  .pills>a span.lbl,.pills>details>summary span.lbl{display:inline!important}
-  .pills>a:hover,.pills>details>summary:hover{background:var(--card2);color:var(--p)}
-  .pills>a.on,.pills>details.on>summary{background:var(--p3);color:var(--p)}
-  .pills>a.on svg,.pills>details.on>summary svg{color:var(--p)}
-  .pills>a.on .tcount{background:var(--p);color:#fff}
-  .pills>details>summary::after{margin-left:auto}
-  .pills details.dd .menu{position:static;box-shadow:none;border:0;padding:2px 0 6px 18px;min-width:0;background:none}
-  .pills details.dd .menu a{font-size:13.5px;padding:8px 12px;color:var(--mute)}
-  .pills details.dd .menu a.on,.pills details.dd .menu a:hover{background:var(--p3);color:var(--p)}
-  .tright{margin:0;padding:10px 6px 0;border-top:1px solid var(--line);justify-content:space-between}
-  details.acct .menu{top:auto;bottom:calc(100% + 8px);left:auto;right:0}
-  main{padding:30px clamp(16px,2.4vw,34px) 64px;max-width:1360px}
-  .tabbar{display:none!important}
-}
-[data-theme=dark] .top{background:var(--card)}
-@media(max-width:900px){.top{background:rgba(241,236,250,.86);border-bottom:0}}
+
 /* login panel: flat purple with the soft circles from the Lilac design */
 .login .side{background:#4F2D7F;position:relative;overflow:hidden}
 .login .side::before,.login .side::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
@@ -436,3 +413,45 @@ input,select,textarea{border-radius:14px}
 .cols .col.hi .fg{background:var(--p)}
 .cols.clickable .col:hover .fg,.cols.clickable .col:focus .fg{background:var(--p2)}
 [data-theme=dark] .cols .col .fg{background:#6F5A99}[data-theme=dark] .cols .col.hi .fg{background:var(--p)}
+
+/* ================= Orchid band look (Dec 2026) ================= */
+:root{--mint:#3CC59A;--mintink:#0E3A2B;--band:#4F2D7F}
+[data-theme=dark]{--band:#2B1F42;--mint:#4FD3A8}
+.top{background:var(--band);border-bottom:0;backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff}
+.top .mark{color:#fff}.top .mark small{color:#D9CCEE}.top .mark i{border-color:rgba(255,255,255,.35);border-right-color:#fff}
+.pills{background:transparent;border:0;box-shadow:none;padding:0;gap:2px}
+.pills>a,.pills>details>summary{color:#E4DAF5;font-weight:700}
+.pills>a:hover,.pills>details>summary:hover{background:rgba(255,255,255,.12);color:#fff}
+.pills>a.on,.pills>details.on>summary,[data-theme=dark] .pills>a.on,[data-theme=dark] .pills>details.on>summary{background:var(--mint);color:var(--mintink)}
+.pills>a.on svg,.pills>details.on>summary svg,[data-theme=dark] .pills>a.on svg,[data-theme=dark] .pills>details.on>summary svg{color:var(--mintink)}
+.pills>a.on .tcount{background:var(--mintink);color:#fff}
+.pills .menu a,.pills .menu button{color:var(--ink)}
+[data-theme=dark] .pills{background:transparent}
+.icbtn{background:transparent;color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.3);border-radius:50%}
+.icbtn:hover{background:rgba(255,255,255,.12);color:#fff}
+.icbtn .tcount{border-color:var(--band)}
+.av{border-radius:50%}
+.top .av{background:var(--mint);color:var(--mintink);border-color:transparent;box-shadow:none}
+/* the band behind the first page heading; the content after it overlaps the band */
+main{isolation:isolate}
+main>.head:first-child{position:relative;padding-bottom:78px;margin-bottom:0}
+main>.head:first-child::before{content:"";position:absolute;z-index:-1;left:50%;width:100vw;transform:translateX(-50%);top:-400px;bottom:0;background:var(--band);border-radius:0 0 40px 40px}
+main>.head:first-child+*{margin-top:-58px}
+main>.head:first-child h1{color:#fff}
+main>.head:first-child p,main>.head:first-child .muted,main>.head:first-child .small{color:#DED2F1}
+main>.head:first-child .live{color:var(--mint)}main>.head:first-child .live i{background:var(--mint)}
+main>.head:first-child .btn{background:#fff;color:var(--p);border-color:#fff}
+main>.head:first-child .btn:hover{background:#F1ECFA}
+main>.head:first-child .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.4);box-shadow:none}
+main>.head:first-child .btn.ghost:hover{background:rgba(255,255,255,.12)}
+main>.head:first-child .tabs{background:rgba(255,255,255,.14)}main>.head:first-child .tabs button{color:#E4DAF5}main>.head:first-child .tabs button.on{background:#fff;color:var(--p)}
+main>.head:first-child select,main>.head:first-child input{background:#fff}
+[data-theme=dark] main>.head:first-child .btn{background:var(--card);color:var(--ink);border-color:var(--card)}
+.card{box-shadow:0 14px 34px -22px rgba(79,45,127,.35)}
+.tabs button.on{color:var(--p)}
+.bar i,.minibars i.hi{background:var(--p)}
+.cols .col.hi .fg{background:var(--mint)}[data-theme=dark] .cols .col.hi .fg{background:var(--mint)}
+.pill.ok{background:#E4F7F0;color:#1E7A5A}
+@media(max-width:900px){.top{background:var(--band)}main>.head:first-child::before{border-radius:0 0 28px 28px}.tabbar a.on{color:var(--p);background:#E4F7F0}}
+.btn.chk-btn,.btn.att-btn{background:var(--mint);border-color:var(--mint);color:var(--mintink);font-weight:800}
+.btn.chk-btn:hover,.btn.att-btn:hover{filter:brightness(.96);background:var(--mint)}
