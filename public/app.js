@@ -584,7 +584,11 @@ function wireSiteFields(m, f) {
       f.lat.value = (+r[0].lat).toFixed(6); f.lng.value = (+r[0].lon).toFixed(6); hm.textContent = 'Found. Check the pin and drag the map point if needed.'; show(); return true; } catch { hm.textContent = 'Address search unavailable. Paste a Google Maps link instead.'; return false; } };
   show(); f.lat.onchange = f.lng.onchange = f.radius_m.onchange = show;
   m.querySelector('[data-geo]').onclick = geocode;
-  m.querySelector('[data-ml]').oninput = e => { const p = parseMapLink(e.target.value); if (p) { f.lat.value = p.lat; f.lng.value = p.lng; show(); } };
+  let mlT = null;
+  m.querySelector('[data-ml]').oninput = e => { const v = e.target.value.trim(), p = parseMapLink(v); clearTimeout(mlT);
+    if (p) { f.lat.value = p.lat; f.lng.value = p.lng; hm.textContent = 'Point taken from the link.'; show(); return; }
+    if (/^https?:\/\//.test(v)) mlT = setTimeout(async () => { hm.textContent = 'Reading the link…';
+      try { const r = await api('GET', '/api/geo/resolve?url=' + encodeURIComponent(v)); f.lat.value = r.lat; f.lng.value = r.lng; hm.textContent = 'Found the point from the link. Check the pin.'; show(); } catch (er) { hm.textContent = er.message; } }, 500); };
   m.querySelector('[data-here]').onclick = async () => { hm.textContent = 'Locating…'; try { const p = await locate(); f.lat.value = p.lat.toFixed(6); f.lng.value = p.lng.toFixed(6); hm.textContent = `Got it (accurate to ±${Math.round(p.accuracy)} m).`; show(); } catch (e) { hm.textContent = e.message; } };
   return { geocode };
 }
