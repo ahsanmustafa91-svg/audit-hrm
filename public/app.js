@@ -61,7 +61,7 @@ function checklist(r) {
   const it = [], f = k => (r.files || []).filter(x => x.kind === k).length;
   formsFor(r.category).forEach(k => it.push([FORMS[k] + ' received', !!(get(r, 'forms.' + k + '.r') || f('form_' + k) || formOnline(r, k))]));
   it.push(['Education details', (r.education || []).some(x => x.degree && x.institute)]);
-  it.push(['Bank details (IBAN)', /^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(r.bank?.iban || '')]);
+  it.push(['Salary bank account (can be added after joining)', /^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(r.bank?.iban || '')]);
   it.push(['Academic documents', f('academic') > 0]);
   it.push(['Professional documents', f('professional') > 0 || r.category !== 'employee']);
   if (CATS[r.category]?.reg) it.push([CATS[r.category].regLabel + ' & proof', !!(r.prof?.[CATS[r.category].reg]) && f('prof_reg') > 0]);
@@ -563,25 +563,39 @@ async function vAttStaff(arg) {
 
 /* ================= clients, sites & deployments ================= */
 let depFilter = 'current';
+// location fields shared by the site form and the new-client form: address search, Google Maps link, current location or map click
+function siteFieldsHtml(s) {
+  return `<label class="f">Address<span style="display:flex;gap:6px"><input name="address" value="${esc(s.address || '')}" placeholder="Street, area, city" style="flex:1"><button type="button" class="btn ghost sm" data-geo>Find on map</button></span></label>
+   <label class="f">Or paste a Google Maps link / "lat, lng"<input data-ml placeholder="https://www.google.com/maps/place/…/@24.84,67.02,17z"></label>
+   <div class="grid g3"><label class="f">Latitude<input name="lat" value="${s.lat ?? ''}" inputmode="decimal"></label><label class="f">Longitude<input name="lng" value="${s.lng ?? ''}" inputmode="decimal"></label><label class="f">Check-in radius (m)<input type="number" name="radius_m" min="50" max="20000" value="${s.radius_m || S.attendance?.default_radius || 1000}"></label></div>
+   <div><button type="button" class="btn ghost sm" data-here>Use my current location</button> <span class="small muted" data-hm>Standing at the place? Press this for the most exact point.</span></div>
+   <div data-pm class="map" style="height:220px"></div><p class="small muted" style="margin:0">Click the map to move the point. Staff deployed here can check in within the radius.</p>`;
+}
+function wireSiteFields(m, f) {
+  let map = null, mk = null, circ = null; const hm = m.querySelector('[data-hm]');
+  const show = async () => { const lat = +f.lat.value, lng = +f.lng.value; if (!lat || !lng) return; try { const L = await leaflet(); if (!map) { map = L.map(m.querySelector('[data-pm]')); addTiles(L, map); map.on('click', e => { f.lat.value = e.latlng.lat.toFixed(6); f.lng.value = e.latlng.lng.toFixed(6); show(); }); }
+    if (mk) mk.remove(); if (circ) circ.remove(); mk = L.marker([lat, lng]).addTo(map); circ = L.circle([lat, lng], { radius: +f.radius_m.value || 1000, color: '#4F2D7F', fillOpacity: .1 }).addTo(map); map.fitBounds(circ.getBounds()); } catch { m.querySelector('[data-pm]').innerHTML = '<p class="muted small" style="padding:10px">Map unavailable; enter the coordinates.</p>'; } };
+  const geocode = async () => { const a = f.address.value.trim(); if (!a) return false; hm.textContent = 'Searching the address…';
+    try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(a)).then(x => x.json());
+      if (!r[0]) { hm.textContent = 'Address not found on the map. Paste a Google Maps link or click the map instead.'; return false; }
+      f.lat.value = (+r[0].lat).toFixed(6); f.lng.value = (+r[0].lon).toFixed(6); hm.textContent = 'Found. Check the pin and drag the map point if needed.'; show(); return true; } catch { hm.textContent = 'Address search unavailable. Paste a Google Maps link instead.'; return false; } };
+  show(); f.lat.onchange = f.lng.onchange = f.radius_m.onchange = show;
+  m.querySelector('[data-geo]').onclick = geocode;
+  m.querySelector('[data-ml]').oninput = e => { const p = parseMapLink(e.target.value); if (p) { f.lat.value = p.lat; f.lng.value = p.lng; show(); } };
+  m.querySelector('[data-here]').onclick = async () => { hm.textContent = 'Locating…'; try { const p = await locate(); f.lat.value = p.lat.toFixed(6); f.lng.value = p.lng.toFixed(6); hm.textContent = `Got it (accurate to ±${Math.round(p.accuracy)} m).`; show(); } catch (e) { hm.textContent = e.message; } };
+  return { geocode };
+}
 function siteForm(site, clients, after) {
   const s = site || { kind: clients ? 'client' : 'office', radius_m: S.attendance?.default_radius || 1000 };
   modal(`<h2>${s.id ? 'Edit' : 'New'} ${s.kind === 'office' ? 'office location' : 'client site'}</h2><form id="sf" class="grid">
    ${s.kind === 'client' ? `<label class="f">Client<select name="client_id" required>${clients.map(c => `<option value="${c.id}" ${+s.client_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
    <label class="f">Name<input name="name" required value="${esc(s.name || '')}" placeholder="${s.kind === 'office' ? 'Head Office' : 'Factory, head office…'}"></label>
-   <label class="f">Address<input name="address" value="${esc(s.address || '')}"></label>
-   <label class="f">Paste a Google Maps link or "lat, lng" (optional)<input id="ml" placeholder="https://www.google.com/maps/place/…/@24.84,67.02,17z"></label>
-   <div class="grid g3"><label class="f">Latitude<input name="lat" required value="${s.lat ?? ''}" inputmode="decimal"></label><label class="f">Longitude<input name="lng" required value="${s.lng ?? ''}" inputmode="decimal"></label><label class="f">Allowed radius (m)<input type="number" name="radius_m" min="50" max="20000" value="${s.radius_m}"></label></div>
-   <div><button type="button" class="btn ghost sm" id="here">Use my current location</button> <span class="small muted" id="hm">Stand at the place and press this for the most exact point.</span></div>
-   <div id="pm" class="map" style="height:240px"></div><p class="small muted">Tip: click the map to move the point.</p>
+   ${siteFieldsHtml(s)}
    ${s.id ? `<label class="chk"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>In use</label>` : ''}<p class="err" id="se"></p>
    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`, async (m, close) => {
-    const f = m.querySelector('#sf'); let map = null, mk = null, circ = null;
-    const show = async () => { const lat = +f.lat.value, lng = +f.lng.value; if (!lat || !lng) return; try { const L = await leaflet(); if (!map) { map = L.map(m.querySelector('#pm')); addTiles(L, map); map.on('click', e => { f.lat.value = e.latlng.lat.toFixed(6); f.lng.value = e.latlng.lng.toFixed(6); show(); }); }
-      if (mk) mk.remove(); if (circ) circ.remove(); mk = L.marker([lat, lng]).addTo(map); circ = L.circle([lat, lng], { radius: +f.radius_m.value || 1000, color: '#4F2D7F', fillOpacity: .1 }).addTo(map); map.fitBounds(circ.getBounds()); } catch { m.querySelector('#pm').innerHTML = '<p class="muted small" style="padding:10px">Map unavailable; enter the coordinates.</p>'; } };
-    show(); f.lat.onchange = f.lng.onchange = f.radius_m.onchange = show;
-    m.querySelector('#ml').oninput = e => { const p = parseMapLink(e.target.value); if (p) { f.lat.value = p.lat; f.lng.value = p.lng; show(); } };
-    m.querySelector('#here').onclick = async () => { const h = m.querySelector('#hm'); h.textContent = 'Locating…'; try { const p = await locate(); f.lat.value = p.lat.toFixed(6); f.lng.value = p.lng.toFixed(6); h.textContent = `Got it (accurate to ±${Math.round(p.accuracy)} m).`; show(); } catch (e) { h.textContent = e.message; } };
-    f.onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); d.kind = s.kind; d.id = s.id; if (s.id) d.active = !!f.active?.checked;
+    const f = m.querySelector('#sf'), w = wireSiteFields(m, f);
+    f.onsubmit = async e => { e.preventDefault(); if (!(+f.lat.value && +f.lng.value) && !(await w.geocode())) { m.querySelector('#se').textContent = 'Set the location: find the address, paste a Google Maps link, use your current location or click the map.'; return; }
+      const d = Object.fromEntries(new FormData(f)); d.kind = s.kind; d.id = s.id; if (s.id) d.active = !!f.active?.checked;
       try { await api('POST', '/api/locations', d); close(); toast('Saved'); after(); } catch (er) { m.querySelector('#se').textContent = er.message; } };
   });
 }
@@ -601,9 +615,16 @@ async function vClients() {
   const clientForm = c => modal(`<h2>${c ? 'Edit' : 'New'} client</h2><form id="cf" class="grid"><label class="f">Client name<input name="name" required value="${esc(c?.name || '')}"></label>
    <div class="grid g2"><label class="f">Industry<input name="industry" value="${esc(c?.industry || '')}"></label><label class="f">Engagement partner<select name="partner_id"><option value="">—</option>${ORG.map(p => `<option value="${p.id}" ${c?.partner_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
    <label class="f">Client contact<input name="contact_name" value="${esc(c?.contact_name || '')}"></label><label class="f">Contact phone<input name="contact_phone" value="${esc(c?.contact_phone || '')}"></label></div>
-   ${c ? `<label class="chk"><input type="checkbox" name="active" ${c.active ? 'checked' : ''}>Active client</label>` : ''}<p class="err" id="ce"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
-    (m, close) => m.querySelector('#cf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.id = c?.id; if (c) d.active = !!e.target.active.checked;
-      try { const j = await api('POST', '/api/clients', d); close(); toast('Saved'); if (!c) { const fresh = await api('GET', '/api/clients'); siteForm({ kind: 'client', client_id: j.id, radius_m: S.attendance?.default_radius || 1000 }, fresh, vClients); } else vClients(); } catch (er) { m.querySelector('#ce').textContent = er.message; } });
+   ${c ? `<label class="chk"><input type="checkbox" name="active" ${c.active ? 'checked' : ''}>Active client</label><p class="small muted" style="margin:0">Add or change locations with “+ Site” / “Edit” on the client card.</p>`
+     : `<div class="sec">Location for attendance <span class="muted">— where staff deployed to this client check in</span></div><label class="f">Site name<input name="site_name" value="Client office" placeholder="Head office, factory…"></label>${siteFieldsHtml({})}`}
+   <p class="err" id="ce"></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`,
+    (m, close) => { const f = m.querySelector('#cf'), w = c ? null : wireSiteFields(m, f);
+      f.onsubmit = async e => { e.preventDefault(); const err = m.querySelector('#ce');
+        if (!c && !(+f.lat.value && +f.lng.value) && !(await w.geocode())) { err.textContent = 'Set the client location: find the address, paste a Google Maps link, use your current location or click the map.'; return; }
+        const d = { name: f.name.value, industry: f.industry.value, partner_id: f.partner_id.value, contact_name: f.contact_name.value, contact_phone: f.contact_phone.value, id: c?.id }; if (c) d.active = !!f.active.checked;
+        try { const j = await api('POST', '/api/clients', d);
+          if (!c) await api('POST', '/api/locations', { kind: 'client', client_id: j.id, name: f.site_name.value.trim() || 'Client office', address: f.address.value, lat: f.lat.value, lng: f.lng.value, radius_m: f.radius_m.value });
+          close(); toast(c ? 'Saved' : 'Client and location saved'); vClients(); } catch (er) { err.textContent = er.message; } }; });
   $('#nc').onclick = () => clientForm(null);
   $$('[data-ce]').forEach(b => b.onclick = () => clientForm(clients.find(c => c.id === +b.dataset.ce)));
   $$('[data-se]').forEach(b => b.onclick = () => siteForm(clients.flatMap(c => c.sites).find(s => s.id === +b.dataset.se), clients, vClients));
@@ -1054,7 +1075,7 @@ function inviteJoiner() {
       const [pid, sid] = (f.org || '').split(':').map(Number);
       const { id } = await api('POST', '/api/staff', { category: f.category, status: 'Draft', doj: f.doj, partner_id: pid || null, subsection_id: sid || null, section: orgLabel(pid, sid), designation: f.designation, personal: { name: f.name, email: f.email }, contract: { status: f.category !== 'employee' ? 'Trainee (articles)' : 'Probation', start: f.doj } });
       const j = await api('POST', `/api/staff/${id}/login`, { email: f.email, role: 'joiner' });
-      const msg = `Dear ${f.name},\n\nWelcome to ${S.firmName}! Please complete your onboarding form before you join:\n\nEmployee Portal: ${location.origin}/\nEmail: ${j.email}\nTemporary password: ${j.temp}\n\nYou'll need your CNIC, 2 passport-size photos, copies of your academic and professional certificates, and your bank IBAN.\n\nRegards,\nHR Department`;
+      const msg = `Dear ${f.name},\n\nWelcome to ${S.firmName}! Please complete your onboarding form before you join:\n\nEmployee Portal: ${location.origin}/\nEmail: ${j.email}\nTemporary password: ${j.temp}\n\nYou'll need your CNIC, 2 passport-size photos, copies of your academic and professional certificates, and your bank IBAN if you already have a salary account.\n\nRegards,\nHR Department`;
       m.querySelector('.card').innerHTML = `<h2>Invite ready</h2><p>Copy this and give it to ${esc(f.name)} (for example on WhatsApp):</p><pre class="note" style="white-space:pre-wrap;font:13px/1.5 Inter">${esc(msg)}</pre>
       <div class="actions"><span></span><div style="display:flex;gap:8px"><button class="btn ghost" id="cpi">Copy</button><button class="btn" data-close>Done</button></div></div>`;
       m.querySelector('#cpi').onclick = () => navigator.clipboard.writeText(msg).then(() => toast('Copied'));
@@ -1207,9 +1228,9 @@ function stepHtml(k) {
    ${rowsTable('employment', [['employer', 'Organisation'], ['designation', 'Designation'], ['from', 'From', 'month'], ['to', 'To', 'month'], ['salary', 'Last drawn salary (Rs)', 'number'], ['reason', 'Reason for leaving']], 'Add employment')}
    <div class="sec">References <span class="muted">(two people who are not relatives)</span></div>
    ${rowsTable('references', [['name', 'Name'], ['designation', 'Designation & organisation'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'], ['relation', 'How do they know you?']], 'Add reference', 2)}`;
-  if (k === 'bank') return `<h2>Bank account & insurance nominee</h2><div class="sec">Salary account</div><div class="grid g3">
-   ${fld('Bank name *', 'bank.name')}${fld('Account title *', 'bank.title')}${fld('Branch', 'bank.branch')}</div>
-   <div class="grid g2" style="margin-top:14px">${fld('IBAN (24 characters) *', 'bank.iban', 'text', 'placeholder="PK36SCBL0000001123456702" maxlength="29"')}${fld('NTN (if any)', 'bank.ntn')}</div>
+  if (k === 'bank') return `<h2>Bank account & insurance nominee</h2><div class="sec">Salary account <span class="muted">(optional — leave blank if the salary account will be opened after joining; HR adds it later in Payroll)</span></div><div class="grid g3">
+   ${fld('Bank name', 'bank.name')}${fld('Account title', 'bank.title')}${fld('Branch', 'bank.branch')}</div>
+   <div class="grid g2" style="margin-top:14px">${fld('IBAN (24 characters)', 'bank.iban', 'text', 'placeholder="PK36SCBL0000001123456702" maxlength="29"')}${fld('NTN (if any)', 'bank.ntn')}</div>
    <div class="sec">Group insurance (GIS) nominee</div><p class="small muted" style="margin-top:0">The person who receives the insurance benefit.</p><div class="grid g3">
    ${fld('Nominee name *', 'gis.name')}${fld('Relation *', 'gis.relation')}${fld('Nominee CNIC', 'gis.cnic', 'text', 'inputmode="numeric" maxlength="15"')}${fld('Nominee mobile', 'gis.mobile', 'tel')}${fld('Share (%)', 'gis.share', 'number', 'min="0" max="100"')}</div>`;
   if (k === 'contract') return `<h2>Contract terms</h2><div class="grid g3">
@@ -1270,8 +1291,7 @@ function validate(k) {
   if (k === 'contract' && !r.contract?.status) e.push('Select a contractual status.');
   if (k === 'edu' && !(r.education || []).some(x => x.degree && x.institute)) e.push('Add at least one education record (degree and institution).');
   if (k === 'bank') {
-    if (!r.bank?.name || !r.bank?.title) e.push('Bank name and account title are required.');
-    if (!/^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(r.bank?.iban || '')) e.push('IBAN must be 24 characters, starting with PK (e.g. PK36SCBL0000001123456702).');
+    if (r.bank?.iban && !/^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(r.bank.iban)) e.push('IBAN must be 24 characters, starting with PK (e.g. PK36SCBL0000001123456702), or leave it blank.');
     if (!r.gis?.name || !r.gis?.relation) e.push('GIS nominee name and relation are required.');
   }
   return e;
