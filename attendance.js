@@ -104,14 +104,9 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
   // read coordinates from a Google Maps link, including short share links (share.google, maps.app.goo.gl, goo.gl)
   // that carry no coordinates themselves: follow their redirects on the server and look in the final address or page
   const GEO_HOSTS = /(^|\.)(share\.google|goo\.gl|g\.co|google\.[a-z.]+)$/i;
-  const coordsIn = t => { t = decodeURIComponent(String(t || '').replace(/%2C/gi, ','));
+  const coordsIn = t => { t = String(t || '').replace(/%2C/gi, ','); try { t = decodeURIComponent(t); } catch {}
     const m = t.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || t.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || t.match(/[?&](?:q|query|ll|center|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || t.match(/\[null,null,(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,})\]/);
     return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 ? { lat: +(+m[1]).toFixed(6), lng: +(+m[2]).toFixed(6) } : null; };
-  // one-time startup check of the resolver (temporary)
-  setTimeout(async () => { try { let url = 'https://share.google/GyCoGvV1V5m6muFaU', h = 0, html = '';
-    while (h++ < 8) { if (coordsIn(url)) break; const r = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36', 'Accept-Language': 'en' }, signal: AbortSignal.timeout(8000) });
-      const n = r.headers.get('location'); console.log('GEOCHECK hop', h, r.status, (n || '').slice(0, 300)); if (r.status >= 300 && r.status < 400 && n) { url = new URL(n, url).toString(); continue; } if (r.ok) html = (await r.text()).slice(0, 800000); break; }
-    console.log('GEOCHECK final', url.slice(0, 400), JSON.stringify(coordsIn(url) || coordsIn(html)), 'html', html.length); } catch (e) { console.log('GEOCHECK error', e.message); } }, 4000);
   app.get('/api/geo/resolve', hr, wrap(async (req, res) => {
     let url = String(req.query.url || '').trim(), hops = 0, html = '';
     const ok = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && GEO_HOSTS.test(x.hostname); } catch { return false; } };
@@ -128,6 +123,8 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       }
     } catch (e) { return bad(res, 'Could not open the link from the server. Paste the coordinates or use your current location instead.'); }
     const found = coordsIn(url) || coordsIn(html);
+    let place = ''; try { const u = new URL(url); if (/google\./.test(u.hostname) && u.pathname === '/search') place = u.searchParams.get('q') || ''; } catch {}
+    if (!found && place) return bad(res, `This link opens Google's listing for "${place}", which has no exact point. In Google Maps, press and hold the building's pin and paste the coordinates shown (e.g. 24.84586, 67.02389), or press "Use my current location" while at the office.`);
     if (!found) return bad(res, 'That link does not give an exact point. Open it in Google Maps, press and hold the pin, and paste the coordinates shown (e.g. 24.84586, 67.02389).');
     res.json({ ...found, url });
   }));
