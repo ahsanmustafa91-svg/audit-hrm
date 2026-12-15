@@ -430,3 +430,9 @@ input,select,textarea{border-radius:14px}
 .login .side::after{width:240px;height:240px;right:90px;top:170px;background:#7C55B8;opacity:.75}
 .login .side>*{position:relative;z-index:1}
 [data-theme=dark] .login .side{background:#2B1F42}[data-theme=dark] .login .side::before{background:#3A2D55}[data-theme=dark] .login .side::after{background:#4A3A6A}
+/* slim column bars: a narrow rounded pill on a faint track, centred in each column */
+.cols .col .bk{inset:0 auto 0 50%;width:min(100%,26px);transform:translateX(-50%);border-radius:999px;background:var(--p3);opacity:.7}
+.cols .col .fg{width:min(100%,26px);border-radius:999px;background:var(--c2);min-height:6px;box-shadow:0 4px 10px -4px rgba(79,45,127,.35)}
+.cols .col.hi .fg{background:var(--p)}
+.cols.clickable .col:hover .fg,.cols.clickable .col:focus .fg{background:var(--p2)}
+[data-theme=dark] .cols .col .fg{background:#6F5A99}[data-theme=dark] .cols .col.hi .fg{background:var(--p)}
