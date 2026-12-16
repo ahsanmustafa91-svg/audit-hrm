@@ -58,6 +58,12 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     const ss = (await q('SELECT * FROM subsections ORDER BY id')).rows;
     res.json(ps.map(p => ({ ...p, subs: ss.filter(s => s.partner_id === p.id) })));
   }));
+  // partners do not mark attendance, fill timesheets or read the study pack: flag their staff files as exempt
+  async function syncExempt() {
+    await q(`UPDATE staff SET data = data || '{"exempt":"true"}' WHERE id IN (SELECT u.staff_id FROM partners p JOIN users u ON u.id=p.signatory_user_id WHERE p.active AND u.staff_id IS NOT NULL) AND coalesce(data->>'exempt','')<>'true'`);
+    await q(`UPDATE staff SET data = data - 'exempt' WHERE data->>'exempt'='true' AND id NOT IN (SELECT u.staff_id FROM partners p JOIN users u ON u.id=p.signatory_user_id WHERE p.active AND u.staff_id IS NOT NULL)`);
+  }
+  setTimeout(() => syncExempt().catch(e => console.error('exempt sync', e.message)), 2500);
   app.post('/api/org/partners', hr, wrap(async (req, res) => {
     const { id, name, head_name, sort_order, active, signatory_user_id } = req.body || {};
     if (!String(name || '').trim()) return bad(res, 'Name is required');
@@ -69,6 +75,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
       }
     } catch (e) { if (e.code === '23505') return bad(res, 'That name is already used'); throw e; }
     await log(req.user, 'org', id || null, id ? 'partner updated' : 'partner added', name);
+    await syncExempt();
     res.json({ ok: 1 });
   }));
   app.post('/api/org/subsections', hr, wrap(async (req, res) => {
@@ -274,7 +281,7 @@ module.exports = function register(app, { q, pool, auth, wrap, bad, log, setting
     }
     return out;
   }
-  const activeStaff = async (ids, a, b) => (await q(`SELECT id, code, status, data FROM staff WHERE status IN ('In progress','Completed','Left')
+  const activeStaff = async (ids, a, b) => (await q(`SELECT id, code, status, data FROM staff WHERE status IN ('In progress','Completed','Left') AND coalesce(data->>'exempt','')<>'true'
     AND coalesce(nullif(data->>'doj',''),'1900-01-01') <= $2 AND (status<>'Left' OR coalesce(data->>'exit_date','9999-12-31') >= $1)
     AND ($3::int[] IS NULL OR id = ANY($3)) ORDER BY code NULLS LAST, id`, [a, b, ids])).rows;
 

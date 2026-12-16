@@ -180,8 +180,9 @@ function navItems() {
   const lead = r === 'manager' ? [['approvals', 'Approvals'], ['tsapprove', 'Timesheet approvals'], ['teamatt', 'Team attendance'], ['teamot', 'Team overtime'], ['team', PARTNER.length ? 'My people' : 'My team'], ['trainees', 'Trainees']] : [];
   const rpt = PARTNER.length ? [['increments', 'Promotions & increments'], ['hrpack', 'Monthly HR pack'], ['reports', 'Reports & exports'], ['tsreport', 'Hours by client']] : [];
   if (!ME.staff_id) return [...pd, ['mytasks', 'My tasks'], ['todo', 'To-dos'], ['reviews', 'Reviews & signing'], ...lead.slice(0, 2), { k: 'team', t: 'Team', i: 'team', items: [...lead.slice(2), ['calendar', 'Team calendar'], ...(ME.interviews ? [['interviews', 'My interviews']] : []), ...rpt, ['news', 'Announcements']] }];
-  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['todo', 'To-dos'], ['attend', 'Attendance'], ['timesheet', 'Timesheet'], ['myleave', 'Leave'], ['myclaims', 'Claims']];
-  const mine = [['myot', 'My overtime'], ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ...(ME.interviews ? [['interviews', 'My interviews']] : []), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
+  // partners (ME.exempt) do not mark attendance, fill timesheets or read the study pack
+  const main = [...pd, ['home', 'Home'], ['mytasks', 'My tasks'], ['todo', 'To-dos'], ...(ME.exempt ? [] : [['attend', 'Attendance'], ['timesheet', 'Timesheet']]), ['myleave', 'Leave'], ['myclaims', 'Claims']];
+  const mine = [...(ME.exempt ? [] : [['myot', 'My overtime']]), ['payslips', 'Payslips'], ['certs', 'Salary & tax certificates'], ['mypf', 'Provident fund'], ...(['ca_trainee', 'acca'].includes(ME.category) ? [['articles', 'My articles & exams']] : [['mycpd', 'My CPD']]), ...(ME.interviews ? [['interviews', 'My interviews']] : []), ['idcard', 'My ID card'], ...(STUDY ? [['study', 'Study pack']] : []), ['news', 'Announcements'], ['calendar', 'Team calendar'], ['me', 'My profile'], ['exit', 'Resign / my exit']];
   const team = [...lead, ...(LIFE.tasks.length || r === 'manager' ? [['reviews', 'Reviews & signing']] : []), ...rpt];
   return [...main, ...(team.length ? [{ k: 'team', t: 'Team', i: 'team', items: team }] : []), { k: 'more', t: 'More', i: 'grid', items: mine }];
 }
@@ -242,7 +243,7 @@ async function render() {
 document.addEventListener('click', e => { if (!e.target.closest('details.dd')) $$('details.dd[open]').forEach(d => { d.open = false; }); });
 window.addEventListener('hashchange', () => { $$('.modal,.sheet').forEach(m => m.remove()); if (W && !location.hash.startsWith('#new') && !location.hash.startsWith('#edit') && !location.hash.startsWith('#my')) W = null; render(); window.scrollTo(0, 0); });
 async function boot() {
-  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' ? (await api('GET', '/api/study').catch(() => [])).length : 0; PARTNER = PORTAL === 'emp' && ME.role !== 'joiner' ? await api('GET', '/api/partner/mine').catch(() => []) : []; } catch { ME = null; }
+  try { ME = await api('GET', '/api/me'); S = await api('GET', '/api/settings'); await loadOrg(); await loadLife(); STUDY = PORTAL === 'emp' && ME.staff_id && ME.role !== 'joiner' && !ME.exempt ? (await api('GET', '/api/study').catch(() => [])).length : 0; PARTNER = PORTAL === 'emp' && ME.role !== 'joiner' ? await api('GET', '/api/partner/mine').catch(() => []) : []; } catch { ME = null; }
   render();
 }
 
@@ -973,19 +974,19 @@ async function vHome() {
   ${LIFE.mine?.status === 'registration' ? `<div class="card banner soft">Probation cleared — your ${esc(catName(ME_CAT))} registration is in progress.</div>` : ''}
   ${LIFE.mine?.track === 'employee' && ['pf', 'done'].includes(LIFE.mine.status) ? `<p><a href="#letter-${LIFE.mine.id}">View my confirmation letter</a></p>` : ''}
   ${MYT.tasks.length ? `<a class="card banner" href="#mytasks"><b>${MYT.tasks.length} task${MYT.tasks.length > 1 ? 's' : ''} waiting for you</b>${MYT.tasks.some(t => t.overdue) ? ' — some are overdue' : ''}: ${esc(MYT.tasks.slice(0, 2).map(t => t.title).join('; '))}${MYT.tasks.length > 2 ? '…' : ''} ›</a>` : ''}
-  <div class="grid g21">
-   <div class="card"><div class="cardhd"><div><h2>Today's attendance</h2><p class="small muted" style="margin:2px 0 0">Office starts ${esc(at?.rules.start_time || '09:00')}${t?.in_place ? ' · ' + esc(t.in_place) : ''}</p></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
+  <div class="grid ${ME.exempt ? '' : 'g21'}">
+   ${ME.exempt ? '' : `   <div class="card"><div class="cardhd"><div><h2>Today's attendance</h2><p class="small muted" style="margin:2px 0 0">Office starts ${esc(at?.rules.start_time || '09:00')}${t?.in_place ? ' · ' + esc(t.in_place) : ''}</p></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
     <div class="today3"><div><b>${esc(t?.in_time || '--:--')}</b><span>Check in${t?.late ? ' · <span class="down">late</span>' : ''}</span></div><div><b>${esc(t?.out_time || '--:--')}</b><span>Check out</span></div><div><b>${dur(work)}</b><span>Working hrs</span></div></div>
-    ${state === 'in' || state === 'out' ? `<a class="btn soft chk-btn" style="width:100%" href="#attend">${state === 'in' ? 'Check in' : 'Check out'} ${icon('clock')}</a>` : state === 'leave' ? `<p class="pill ok" style="display:block;text-align:center">On ${esc(at.on_leave)} today</p>` : state === 'done' ? '<p class="pill ok" style="display:block;text-align:center">Done for today</p>' : ''}</div>
-   <div class="grid g2 keep2">
+    ${state === 'in' || state === 'out' ? `<a class="btn soft chk-btn" style="width:100%" href="#attend">${state === 'in' ? 'Check in' : 'Check out'} ${icon('clock')}</a>` : state === 'leave' ? `<p class="pill ok" style="display:block;text-align:center">On ${esc(at.on_leave)} today</p>` : state === 'done' ? '<p class="pill ok" style="display:block;text-align:center">Done for today</p>' : ''}</div>`}
+   <div class="grid ${ME.exempt ? 'g4' : 'g2'} keep2">
     <a class="card qt" href="#myleave"><span class="ic" style="background:#EFE7FA;color:var(--p)">${icon('cal')}</span><div><b>${left}</b><span>Leave days left</span></div></a>
     <a class="card qt" href="#mytasks"><span class="ic" style="background:#FCEFD9;color:var(--warn)">${icon('check')}</span><div><b>${MYT.tasks.length}</b><span>Tasks pending</span></div></a>
     <a class="card qt" href="#myclaims"><span class="ic" style="background:#E5E8FA;color:#4B57B8">${icon('receipt')}</span><div><b>${openClaims.length}</b><span>Open claims</span></div></a>
     <a class="card qt" href="${ps[0] ? '#slip-' + ps[0].id : '#payslips'}"><span class="ic" style="background:#E3F3E8;color:var(--ok)">${icon('wallet')}</span><div><b style="font-size:19px">${ps[0] ? rs(ps[0].net) : '—'}</b><span>${ps[0] ? 'Net pay · ' + esc(ps[0].month) : 'No payslip yet'}</span></div></a></div></div>
   ${d ? `<a class="card banner" href="#approvals" style="margin-top:14px"><b>${d.teamLeave + d.teamClaims} request${d.teamLeave + d.teamClaims === 1 ? '' : 's'} waiting for your approval</b> · ${d.teamLeave} leave, ${d.teamClaims} claims ›</a>` : ''}
-  <div class="grid g21" style="margin-top:14px">
-   <div class="card"><div class="cardhd"><div><h2>Attendance this week</h2><p class="small muted" style="margin:2px 0 0">Total hours</p><div class="bigamt">${dur(Math.round(wkMins))} hrs</div></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
-    ${colChart(week, 10, ['10h', '7.5h', '5h', '2.5h', '0h'])}</div>
+  <div class="grid ${ME.exempt ? '' : 'g21'}" style="margin-top:14px">
+   ${ME.exempt ? '' : `   <div class="card"><div class="cardhd"><div><h2>Attendance this week</h2><p class="small muted" style="margin:2px 0 0">Total hours</p><div class="bigamt">${dur(Math.round(wkMins))} hrs</div></div><a class="arrow" href="#attend">${icon('arrow')}</a></div>
+    ${colChart(week, 10, ['10h', '7.5h', '5h', '2.5h', '0h'])}</div>`}
    <div class="card"><div class="cardhd"><h2>Leave balance</h2><a class="arrow" href="#myleave">${icon('arrow')}</a></div>
     <div class="bal" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${paid.map((b, k) => { const used = (+b.taken || 0) + (+b.pending || 0), tot = +b.entitlement || 0;
       return `<div><span class="small">${esc(b.name)}</span><b>${String(b.balance).padStart(2, '0')}</b><span class="small muted">Available</span><div class="lb"><i style="width:${tot ? Math.max(8, (b.balance / tot) * 100) : 0}%;background:${LCOL[k % LCOL.length]}"></i></div><span class="small muted">${used} used | ${tot} ${b.pool ? 'for training' : 'total'}</span></div>`; }).join('')}</div>

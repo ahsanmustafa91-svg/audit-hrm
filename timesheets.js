@@ -116,7 +116,7 @@ CREATE INDEX IF NOT EXISTS ts_staff_date ON timesheet_entries(staff_id, date);`;
         sum(t.hours)::float total, coalesce(sum(t.hours) FILTER (WHERE t.engagement_id IS NOT NULL),0)::float chargeable
       FROM timesheet_entries t JOIN staff s ON s.id=t.staff_id WHERE ${filt} GROUP BY s.id ORDER BY name`, args)).rows.map(r => ({ ...r, pct: r.total ? Math.round(r.chargeable / r.total * 100) : 0 }));
     const byActivity = (await q(`SELECT t.activity, sum(t.hours)::float hours FROM timesheet_entries t JOIN staff s ON s.id=t.staff_id WHERE ${filt} AND t.activity IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, args)).rows;
-    const missing = (await q(`SELECT s.id, s.data->'personal'->>'name' name FROM staff s WHERE $1::date IS NOT NULL AND $2::date IS NOT NULL AND s.status IN ('Completed','In progress') ${vis ? 'AND s.id = ANY($3)' : ''} ${part ? `AND ${PID} = ${part}` : ''}
+    const missing = (await q(`SELECT s.id, s.data->'personal'->>'name' name FROM staff s WHERE $1::date IS NOT NULL AND $2::date IS NOT NULL AND s.status IN ('Completed','In progress') AND coalesce(s.data->>'exempt','')<>'true' ${vis ? 'AND s.id = ANY($3)' : ''} ${part ? `AND ${PID} = ${part}` : ''}
       AND NOT EXISTS (SELECT 1 FROM timesheet_weeks w WHERE w.staff_id=s.id AND w.week_start = date_trunc('week', (now() AT TIME ZONE 'Asia/Karachi')::date - 7)::date AND w.status IN ('submitted','approved')) ORDER BY name`, args)).rows;
     res.json({ from, to, byEng, byPerson, byActivity, missing_last_week: missing });
   }));

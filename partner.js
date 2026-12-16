@@ -36,7 +36,7 @@ module.exports = (app, { q, auth, wrap, bad, settings, isHR }) => {
       LEFT JOIN users mu ON mu.id = NULLIF(NULLIF(s.data->>'manager_id',''),'null')::int
       LEFT JOIN attendance a ON a.staff_id=s.id AND a.date=$2::date LEFT JOIN locations li ON li.id=a.in_loc_id
       LEFT JOIN LATERAL (SELECT * FROM probation_cases c WHERE c.staff_id=s.id ORDER BY c.status IN ('done','closed'), c.id DESC LIMIT 1) pc ON true
-      WHERE ${PID} = ANY($1) AND s.status <> 'Left' ORDER BY sub, s.code NULLS LAST, name`, [pids, t])).rows
+      WHERE ${PID} = ANY($1) AND s.status <> 'Left' AND coalesce(s.data->>'exempt','')<>'true' ORDER BY sub, s.code NULLS LAST, name`, [pids, t])).rows
       .map(r => ({ ...r, case_label: r.case_status ? STATUS[r.case_status] : null, trainee: r.category !== 'employee' }));
     const ids = staff.map(s => s.id);
     const S = await settings(), wkend = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay());

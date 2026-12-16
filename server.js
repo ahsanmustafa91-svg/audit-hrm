@@ -92,9 +92,10 @@ app.post('/api/login', wrap(async (req, res) => {
 app.post('/api/logout', (req, res) => { res.clearCookie('hrm'); res.json({ ok: 1 }); });
 app.get('/api/me', auth(), wrap(async (req, res) => {
   const photo = req.user.staff_id ? (await q("SELECT id FROM files WHERE staff_id=$1 AND kind='photo' ORDER BY id DESC LIMIT 1", [req.user.staff_id])).rows[0]?.id || null : null;
-  const category = req.user.staff_id ? (await q('SELECT category FROM staff WHERE id=$1', [req.user.staff_id])).rows[0]?.category || null : null;
+  const st = req.user.staff_id ? (await q("SELECT category, data->>'exempt' exempt FROM staff WHERE id=$1", [req.user.staff_id])).rows[0] : null;
+  const category = st?.category || null, exempt = st?.exempt === 'true';
   const interviews = (await q('SELECT count(*)::int n FROM interviews WHERE $1 = ANY(interviewers)', [req.user.id]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
-  res.json({ ...pubUser(req.user), photo, category, interviews });
+  res.json({ ...pubUser(req.user), photo, category, interviews, exempt });
 }));
 app.post('/api/password', auth(), wrap(async (req, res) => {
   const { current, next } = req.body || {};
@@ -508,7 +509,7 @@ app.get('/api/dashboard/live', auth('hr'), wrap(async (req, res) => {
   const wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay()), hol = (await q('SELECT name FROM holidays WHERE date=$1', [t])).rows[0]?.name || null;
   const startT = (S.attendance?.start_time || '09:00');
   // everyone active, with today's status
-  const people = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->>'doj' doj,
+  const people = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->>'exempt' exempt, s.data->'personal'->>'name' name, s.data->>'designation' designation, s.data->>'doj' doj,
       coalesce(split_part(s.data->>'section',' › ',1),'Unassigned') partner, coalesce(nullif(split_part(s.data->>'section',' › ',2),''),'Other') sub,
       (SELECT f.id FROM files f WHERE f.staff_id=s.id AND f.kind='photo' ORDER BY f.id DESC LIMIT 1) photo,
       to_char(a.in_at AT TIME ZONE 'Asia/Karachi','HH24:MI') in_time, to_char(a.out_at AT TIME ZONE 'Asia/Karachi','HH24:MI') out_time, a.late, li.name place,
@@ -516,7 +517,7 @@ app.get('/api/dashboard/live', auth('hr'), wrap(async (req, res) => {
       (SELECT c.name FROM deployments d JOIN clients c ON c.id=d.client_id WHERE d.staff_id=s.id AND $1::date BETWEEN d.from_date AND d.to_date ORDER BY d.id DESC LIMIT 1) client
     FROM staff s LEFT JOIN attendance a ON a.staff_id=s.id AND a.date=$1::date LEFT JOIN locations li ON li.id=a.in_loc_id
     WHERE s.status <> 'Left' ${PF} ORDER BY name`, [t])).rows
-    .map(p => ({ ...p, today: p.on_leave ? 'leave' : p.in_time ? (p.late ? 'late' : 'in') : ['Draft', 'Submitted'].includes(p.status) ? 'joining' : (wk || hol) ? 'off' : 'missing' }));
+    .map(p => ({ ...p, today: p.exempt === 'true' ? 'off' : p.on_leave ? 'leave' : p.in_time ? (p.late ? 'late' : 'in') : ['Draft', 'Submitted'].includes(p.status) ? 'joining' : (wk || hol) ? 'off' : 'missing' }));
   const active = people.filter(p => !['Draft', 'Submitted'].includes(p.status));
   const ids = active.map(p => p.id);
   const att = (await q(`WITH m AS (SELECT generate_series(date_trunc('month', now()) - make_interval(months => $2::int - 1), date_trunc('month', now()), interval '1 month')::date m)

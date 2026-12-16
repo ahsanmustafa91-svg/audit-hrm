@@ -111,7 +111,7 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     const S = await settings(), wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay());
     const hol = (await q('SELECT 1 FROM holidays WHERE date=$1', [t])).rows[0];
     if (!wk && !hol && nowTimePK() >= '10:30') {
-      const nm = (await q(`SELECT count(*)::int n FROM staff s WHERE s.status IN ('In progress','Completed') AND coalesce(s.data->>'doj','')<=$1::text
+      const nm = (await q(`SELECT count(*)::int n FROM staff s WHERE s.status IN ('In progress','Completed') AND coalesce(s.data->>'exempt','')<>'true' AND coalesce(s.data->>'doj','')<=$1::text
         AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.staff_id=s.id AND a.date=$1::date)
         AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.staff_id=s.id AND l.status='Approved' AND $1::date BETWEEN l.from_date AND l.to_date)`, [t])).rows[0].n;
       if (nm) add('Attendance', { title: `${nm} staff have not marked attendance today`, detail: 'Not on approved leave', link: '#attendance', overdue: false, owner: { name: `Staff (${nm})`, kind: 'role', role: 'Staff' } });
@@ -190,13 +190,13 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
         add(T, { group: 'For you', title: 'Report your joining on the ICAP portal', detail: `You joined on ${me.data.doj}. Report it on the ICAP student portal, then record the date here.`, link: '#articles', overdue: ago > lim });
       }
       if (['In progress', 'Completed'].includes(me?.status)) {
-        const unread = (await q(`SELECT count(*)::int n FROM study_docs d WHERE d.active AND $1 = ANY(d.audience) AND NOT EXISTS (SELECT 1 FROM study_reads r WHERE r.doc_id=d.id AND r.staff_id=$2)`, [me.category, u.staff_id])).rows[0].n;
+        const unread = me.data.exempt === 'true' ? 0 : (await q(`SELECT count(*)::int n FROM study_docs d WHERE d.active AND $1 = ANY(d.audience) AND NOT EXISTS (SELECT 1 FROM study_reads r WHERE r.doc_id=d.id AND r.staff_id=$2)`, [me.category, u.staff_id])).rows[0].n;
         if (unread) add(T, { group: 'For you', title: `${unread} study pack item${unread > 1 ? 's' : ''} to read`, detail: 'Guides and policies from HR', link: '#study' });
         const S = await settings(), A = S.attendance || {};
         const wk = (S.weekend || [0, 6]).includes(new Date(t + 'T00:00:00Z').getUTCDay()), hol = (await q('SELECT 1 FROM holidays WHERE date=$1', [t])).rows[0];
         const onLeave = (await q("SELECT 1 FROM leave_requests WHERE staff_id=$1 AND status='Approved' AND $2::date BETWEEN from_date AND to_date", [u.staff_id, t])).rows[0];
         const marked = (await q('SELECT 1 FROM attendance WHERE staff_id=$1 AND date=$2', [u.staff_id, t])).rows[0];
-        if (!wk && !hol && !onLeave && !marked && nowTimePK() >= (A.start_time || '09:00')) add(T, { group: 'For you', title: 'Mark your attendance for today', detail: 'Check in from the office or your client site', link: '#attend', overdue: nowTimePK() > '10:30' });
+        if (me.data.exempt !== 'true' && !wk && !hol && !onLeave && !marked && nowTimePK() >= (A.start_time || '09:00')) add(T, { group: 'For you', title: 'Mark your attendance for today', detail: 'Check in from the office or your client site', link: '#attend', overdue: nowTimePK() > '10:30' });
       }
       // waiting on others
       for (const r of (await q(`SELECT lr.id, lt.name, to_char(lr.from_date,'YYYY-MM-DD') f, lr.created_at, mu.name mname FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.type_id JOIN staff s ON s.id=lr.staff_id
@@ -227,7 +227,7 @@ module.exports = function register(app, { q, auth, wrap, settings, canApprove })
     if (tsn) add(T, { group: 'Team approvals', title: `${tsn} timesheet${tsn > 1 ? 's' : ''} to approve`, detail: 'Weekly hours from your team', link: '#tsapprove', overdue: false });
     if (u.staff_id) {
       const st = (await q("SELECT status, category, data FROM staff WHERE id=$1", [u.staff_id])).rows[0];
-      if (st && ['Completed', 'In progress'].includes(st.status)) {
+      if (st && ['Completed', 'In progress'].includes(st.status) && st.data.exempt !== 'true') {
         const lastMon = (await q("SELECT to_char(date_trunc('week', $1::date - 7),'YYYY-MM-DD') d", [t])).rows[0].d;
         const w = (await q('SELECT status, comment FROM timesheet_weeks WHERE staff_id=$1 AND week_start=$2', [u.staff_id, lastMon])).rows[0];
         if (!w || ['draft', 'returned'].includes(w.status)) add(T, { group: 'For you', title: w?.status === 'returned' ? 'Your timesheet was returned for changes' : 'Submit last week\'s timesheet', detail: w?.comment || `Week starting ${lastMon}`, link: '#timesheet-' + lastMon, overdue: true });

@@ -40,7 +40,7 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
     async attendance(u, p) {
       const sc = await scope(u, p.partner); if (!sc) return null;
       const { from, to, month } = await monthRange(p.month), t = await today(), end = to > t ? t : to, wd = await workingDays(from, end), dh = await dayHours();
-      const staff = (await q(`SELECT s.id, s.code, s.data->'personal'->>'name' name, coalesce(split_part(s.data->>'section',' › ',2),'') sub, s.data->>'doj' doj FROM staff s WHERE s.status IN ('Completed','In progress','Left') AND coalesce(s.data->>'exit_date','9999') >= $1 AND ${sc.sql} ORDER BY sub, s.code`, [from])).rows;
+      const staff = (await q(`SELECT s.id, s.code, s.data->'personal'->>'name' name, coalesce(split_part(s.data->>'section',' › ',2),'') sub, s.data->>'doj' doj FROM staff s WHERE coalesce(s.data->>'exempt','')<>'true' AND s.status IN ('Completed','In progress','Left') AND coalesce(s.data->>'exit_date','9999') >= $1 AND ${sc.sql} ORDER BY sub, s.code`, [from])).rows;
       const att = (await q(`SELECT staff_id, count(*)::int days, count(*) FILTER (WHERE late)::int late, coalesce(sum(extract(epoch from (out_at - in_at))/3600) FILTER (WHERE out_at IS NOT NULL),0)::float hours,
         coalesce(sum(greatest(0, extract(epoch from (out_at - in_at))/3600 - $3)) FILTER (WHERE out_at IS NOT NULL),0)::float ot FROM attendance WHERE date BETWEEN $1 AND $2 GROUP BY 1`, [from, end, dh])).rows;
       const lv = (await q(`SELECT lr.staff_id, count(*)::int n FROM leave_requests lr, generate_series(greatest(lr.from_date,$1::date), least(lr.to_date,$2::date), interval '1 day') g
@@ -118,7 +118,7 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
     const sc = await scope(u, p.partner); if (!sc) return null;
     const { from, to, month } = await monthRange(p.month), t = await today(), end = to > t ? t : to, wd = await workingDays(from, end), dh = await dayHours();
     const staff = (await q(`SELECT s.id, s.code, s.category, s.status, s.data->'personal'->>'name' name, coalesce(nullif(split_part(s.data->>'section',' › ',2),''),'Unassigned') sub,
-      s.data->>'doj' doj, s.data->>'exit_date' exit_date, s.data->>'exit_reason' exit_reason, s.data->>'designation' designation FROM staff s WHERE s.status NOT IN ('Draft','Submitted') AND ${sc.sql}`)).rows;
+      s.data->>'doj' doj, s.data->>'exit_date' exit_date, s.data->>'exit_reason' exit_reason, s.data->>'designation' designation, s.data->>'exempt' exempt FROM staff s WHERE s.status NOT IN ('Draft','Submitted') AND ${sc.sql}`)).rows;
     const inAt = (s, d) => (!s.doj || s.doj <= d) && (!s.exit_date || s.exit_date >= d);
     const att = (await q(`SELECT staff_id, count(*)::int days, count(*) FILTER (WHERE late)::int late, coalesce(sum(greatest(0, extract(epoch from (out_at - in_at))/3600 - $3)) FILTER (WHERE out_at IS NOT NULL),0)::float ot
       FROM attendance WHERE date BETWEEN $1 AND $2 GROUP BY 1`, [from, end, dh])).rows;
@@ -134,7 +134,7 @@ ALTER TABLE loans ADD CONSTRAINT loans_kind_check CHECK (kind IN ('advance','loa
       const joiners = L.filter(s => s.doj >= from && s.doj <= to), leavers = L.filter(s => s.exit_date && s.exit_date >= from && s.exit_date <= to);
       const active = L.filter(s => inAt(s, end) || (s.exit_date && s.exit_date >= from));
       let exp = 0, pres = 0, leave = 0, late = 0, ot = 0, tot = 0, ch = 0;
-      for (const s of active) { const days = wd.filter(d => inAt(s, d)).length, a = att.find(x => x.staff_id === s.id) || {}, l = lv.find(x => x.staff_id === s.id)?.n || 0, tt = ts.find(x => x.staff_id === s.id) || {};
+      for (const s of active.filter(x => x.exempt !== 'true')) { const days = wd.filter(d => inAt(s, d)).length, a = att.find(x => x.staff_id === s.id) || {}, l = lv.find(x => x.staff_id === s.id)?.n || 0, tt = ts.find(x => x.staff_id === s.id) || {};
         exp += days; pres += a.days || 0; leave += Math.min(l, days); late += a.late || 0; ot += a.ot || 0; tot += tt.total || 0; ch += tt.ch || 0; }
       const absent = Math.max(0, exp - pres - leave), avg = (open + close) / 2 || 1;
       return { sub: sb, opening: open, joiners: joiners.length, leavers: leavers.length, closing: close, trainees: L.filter(s => inAt(s, end) && s.category !== 'employee').length,

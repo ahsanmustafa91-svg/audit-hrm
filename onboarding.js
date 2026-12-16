@@ -102,7 +102,7 @@ module.exports = function register(app, { q, auth, wrap, bad, log, isHR, canAppr
     const d = (await q('SELECT audience FROM study_docs WHERE id=$1', [req.params.id])).rows[0];
     if (!d) return bad(res, 'Not found', 404);
     res.json((await q(`SELECT s.id, s.code, s.data->'personal'->>'name' name, s.category, r.read_at FROM staff s LEFT JOIN study_reads r ON r.staff_id=s.id AND r.doc_id=$1
-      WHERE s.category = ANY($2) AND s.status IN ('In progress','Completed') ORDER BY r.read_at IS NULL DESC, s.code`, [req.params.id, d.audience])).rows);
+      WHERE s.category = ANY($2) AND s.status IN ('In progress','Completed') AND coalesce(s.data->>'exempt','')<>'true' ORDER BY r.read_at IS NULL DESC, s.code`, [req.params.id, d.audience])).rows);
   }));
 
   return { SCHEMA, KINDS };
