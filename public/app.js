@@ -1132,7 +1132,7 @@ async function vProfile(id, self) {
   const pendCard = pend ? `<div class="card"><h2>${self ? 'My pending tasks' : `Pending with ${esc((p.name || 'this person').split(' ')[0])}`} ${pend.tasks.length ? `<span class="pill ${pend.tasks.some(t => t.overdue) ? 'bad' : 'warn'}">${pend.tasks.length}</span>` : ''}</h2>${myTaskHtml(pend, { compact: true, nolink: !self, who: p.name })}</div>` : '';
   const fileLinks = k => r.files.filter(f => f.kind === k).map(f => `<a href="/api/files/${f.id}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(' ') || '<span class="muted">—</span>';
   shell(`<div class="head"><div><p class="muted small">${self ? 'My profile' : 'Staff › Profile'}</p><h1>${esc(p.name || 'Unnamed joiner')}</h1></div>
-  ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn ghost" href="#card-${r.id}">Record card</a><details class="dd" style="display:inline-block"><summary class="btn ghost">More</summary><div class="menu" style="right:0;left:auto"><a href="#idcard-${r.id}">ID card</a><a href="#certs-${r.id}">Salary & tax certificates</a><a href="#pf-${r.id}">Provident fund</a>${['ca_trainee', 'acca'].includes(r.category) ? `<a href="#trainees-${r.id}">Articles & exams</a>` : `<a href="#cpd-${r.id}">CPD</a>`}<a href="#exits">Exits</a></div></details><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : r.status === 'Submitted' ? 'Review & complete' : 'Continue onboarding'}</a></div>` : `<div class="acts"><a class="btn ghost" href="#card-${r.id}">My staff record card</a></div>`}</div>
+  ${adminUI() ? `<div class="acts">${ME.role === 'admin' ? '<button class="btn ghost" id="del">Delete</button>' : ''}<button class="btn ghost" id="left">${r.status === 'Left' ? 'Re-activate' : 'Mark as left'}</button><button class="btn ghost" id="login">${r.login ? 'Reset login' : 'Issue login'}</button><a class="btn ghost" href="#card-${r.id}">Record card</a><details class="dd" style="display:inline-block"><summary class="btn ghost">More</summary><div class="menu" style="right:0;left:auto"><a href="#idcard-${r.id}">ID card</a><a href="#certs-${r.id}">Salary & tax certificates</a><a href="#pf-${r.id}">Provident fund</a>${['ca_trainee', 'acca'].includes(r.category) ? `<a href="#trainees-${r.id}">Articles & exams</a>` : `<a href="#cpd-${r.id}">CPD</a>`}<a href="#exits">Exits</a></div></details><a class="btn" href="#edit-${r.id}">${r.status === 'Completed' ? 'Edit file' : r.status === 'Submitted' ? 'Review & complete' : 'Continue onboarding'}</a></div>` : `<div class="acts"><a class="btn ghost" href="#card-${r.id}">My staff record card</a>${r.id === ME.staff_id && ME.role !== 'joiner' && r.status !== 'Draft' ? '<button class="btn" id="selfedit">Edit my details</button>' : ''}</div>`}</div>
   <div class="prof"><div class="card">${photo ? `<img class="photo" src="/api/files/${photo.id}" alt="">` : `<div class="photo">${esc(ini)}</div>`}
    ${self || adminUI() ? `<p style="margin:8px 0 0"><button class="btn sm ghost" id="chph">${photo ? 'Change photo' : 'Add photo'}</button></p>` : ''}
    <p style="margin:14px 0 2px" class="code">${esc(r.code || 'Code not allotted')}</p><p class="muted small" style="margin:0">${esc(r.designation || '')}${r.section ? ' · ' + esc(r.section) : ''}</p>
@@ -1156,6 +1156,7 @@ async function vProfile(id, self) {
   ${adminUI() ? `<div class="card"><h2>Activity log</h2><ul class="tl">${r.history.map(h => `<li><b>${fmtT(h.at)}</b> · ${esc(h.user_name)} — ${esc(h.action)}${h.detail ? ': <span class="muted">' + esc(h.detail) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`, self ? 'me' : 'staff');
   $$('[data-nolink]').forEach(a => a.onclick = e => e.preventDefault());
   if ($('#chph')) $('#chph').onclick = () => photoCrop(r.id, () => vProfile(id, self));
+  if ($('#selfedit')) $('#selfedit').onclick = () => startSelf();
   if (!adminUI()) return;
   if ($('#del')) $('#del').onclick = () => ask(`Delete the entire file of ${p.name || 'this person'}, including documents, leave, claims and payslips? This cannot be undone.`, async () => { await api('DELETE', '/api/staff/' + r.id); toast('Record deleted'); location.hash = '#staff'; }, 'Delete');
   $('#left').onclick = () => {
@@ -1178,7 +1179,9 @@ const STEPS = [{ k: 'cat', t: 'Joining details' }, { k: 'info', t: 'Personal & c
   { k: 'contract', t: 'Contract terms', hr: 1 }, { k: 'forms', t: 'Paper forms', hr: 1 }, { k: 'code', t: 'Staff code', hr: 1 }, { k: 'pol', t: 'Policies & IT', hr: 1 }, { k: 'rev', t: 'Declaration & submit' }];
 const QUAL_BODIES = ['ICAP (CA)', 'ACCA', 'ICMAP (CMA)', 'CIA (IIA)', 'CFA', 'CISA', 'PIPFA', 'Other'];
 const QUAL_STATUS = ['Member / qualified', 'Affiliate / finalist', 'Student — papers in progress', 'Registered, not started'];
-const steps = () => STEPS.filter(s => isHR() || !s.hr);
+const steps = () => W?.self ? [...STEPS.filter(s => ['info', 'edu', 'work', 'docs'].includes(s.k)), { k: 'selfdone', t: 'Save' }] : STEPS.filter(s => isHR() || !s.hr);
+// staff update their own details (personal, contact, next of kin, education, experience, documents)
+async function startSelf() { loading('me'); const r = await api('GET', '/api/staff/' + ME.staff_id); fillDefaults(r); W = { r, step: 0, errs: [], users: [], self: true }; vWiz(); }
 async function startWiz(id) {
   loading('new');
   let r;
@@ -1214,6 +1217,8 @@ function itText(r) { return `Subject: New email ID — ${r.personal?.name || ''}
 
 function stepHtml(k) {
   const r = W.r, hr = isHR();
+  if (k === 'selfdone') return `<h2>Save your details</h2><p>Press <b>Save my details</b> to update your staff file. HR is notified of what you changed.</p>
+   <p class="small muted">Your designation, partner group, joining date, contract, salary and bank account are kept by HR. Ask HR to change those.</p>`;
   if (k === 'cat') return `<h2>${hr ? 'Who is joining?' : 'Welcome! Let\'s set up your staff file'}</h2><p class="muted small">${hr ? 'The category decides which forms are required.' : 'This form replaces the paper application form, staff record card, employment verification consent and GIS form. It takes about 15 minutes. Your answers are saved each time you press Next, so you can stop and come back.'}</p>
    ${hr ? `<div class="opt" style="margin:14px 0">${Object.entries(CATS).map(([c, v]) => `<label class="${r.category === c ? 'on' : ''}"><input type="radio" name="cat" value="${c}" ${r.category === c ? 'checked' : ''}><b>${v.t}</b><div class="small muted">${v.d}</div></label>`).join('')}</div>`
      : `<div class="note" style="margin:14px 0"><b>Registering as: ${esc(catName(r.category))}</b><br>${esc(CATS[r.category]?.d || '')}<br><span class="small">You will need: ${esc((CATS[r.category]?.crit || []).join(' · '))}</span></div>`}
@@ -1313,16 +1318,16 @@ async function persist(status) {
 }
 function vWiz() {
   const st = steps(), cur = st[W.step], r = W.r, hr = isHR();
-  shell(`<div class="head"><div><p class="muted small">${hr ? (r.id ? 'Onboarding file' : 'New entrant') : 'My onboarding'}</p><h1>${esc(r.personal?.name || 'New joiner')}</h1></div><span class="pill">${pct(r)}% complete</span></div>
+  shell(`<div class="head"><div><p class="muted small">${W.self ? 'Update my details' : hr ? (r.id ? 'Onboarding file' : 'New entrant') : 'My onboarding'}</p><h1>${esc(r.personal?.name || 'New joiner')}</h1></div><span class="pill">${pct(r)}% complete</span></div>
   <div class="wiz"><ol class="steps">${st.map((s, i) => `<li data-s="${i}" class="${i === W.step ? 'on' : i < W.step ? 'done' : ''}"><span>${i + 1}</span><b>${s.t}</b></li>`).join('')}</ol>
   <div class="card">${r.review?.action === 'return' && r.status === 'Draft' ? `<div class="errs" style="background:#fdf0dc;color:var(--warn)"><b>Returned by ${esc(r.review.by)} for changes:</b> ${esc(r.review.comment)}<br><span class="small">Please fix this and submit again.</span></div>` : ''}${W.errs.length ? `<div class="errs">${W.errs.map(esc).join('<br>')}</div>` : ''}${stepHtml(cur.k)}
   <div class="actions"><div style="display:flex;gap:8px">${W.step ? '<button class="btn ghost" id="back">Back</button>' : ''}<button class="btn ghost" id="draft">Save</button></div>
-  ${W.step < st.length - 1 ? '<button class="btn" id="next">Next</button>' : `<button class="btn" id="done">${hr ? 'Save record' : 'Submit to HR'}</button>`}</div></div></div>`, hr ? (r.id ? 'staff' : 'new') : 'my');
+  ${W.step < st.length - 1 ? '<button class="btn" id="next">Next</button>' : `<button class="btn" id="done">${W.self ? 'Save my details' : hr ? 'Save record' : 'Submit to HR'}</button>`}</div></div></div>`, W.self ? 'me' : hr ? (r.id ? 'staff' : 'new') : 'my');
   bindWiz();
 }
 async function go(i) {
   const st = steps();
-  if (i > W.step) { const e = st.slice(W.step, i).flatMap(s => validate(s.k)); if (e.length) { W.errs = e; return vWiz(); } }
+  if (i > W.step && !W.self) { const e = st.slice(W.step, i).flatMap(s => validate(s.k)); if (e.length) { W.errs = e; return vWiz(); } }
   W.errs = [];
   try { await persist(); } catch (e) { W.errs = [e.message]; return vWiz(); }
   W.step = i; vWiz(); window.scrollTo(0, 0);
@@ -1363,6 +1368,7 @@ function bindWiz() {
   if ($('#allpol')) $('#allpol').onclick = () => { Object.keys(POL).forEach(k => set(r, 'policies.' + k, { ...(r.policies[k] || {}), shared: 1, date: today() })); vWiz(); };
   if ($('#copyit')) $('#copyit').onclick = () => { if (!r.it.status) { r.it.status = 'Requested'; } navigator.clipboard.writeText(itText(r)).then(() => toast('Request copied — paste it into an email to IT')).catch(() => toast('Copy was blocked by the browser')); vWiz(); };
   if ($('#done')) $('#done').onclick = guard(async () => {
+    if (W.self) { await persist(); W = null; toast('Your details are saved'); if (location.hash === '#me') render(); else location.hash = '#me'; window.scrollTo(0, 0); return; }
     const bad = ['cat', 'info'].flatMap(validate); if (bad.length) { W.errs = bad; return vWiz(); }
     if (isHR()) { const fin = $('#fin'); await persist(fin && fin.checked ? 'Completed' : 'In progress'); toast('Record saved'); const id = r.id; W = null; location.hash = '#staff-' + id; }
     else { const e = submitCheck(); if (e.length) { W.errs = e; vWiz(); window.scrollTo(0, 0); return; } r.decl.date = today(); await persist('Submitted'); W = null; toast('Submitted to HR — thank you!'); vMy(); }

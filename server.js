@@ -198,6 +198,24 @@ app.put('/api/staff/:id', auth(), wrap(async (req, res) => {
   const cur = (await q('SELECT * FROM staff WHERE id=$1', [id])).rows[0];
   if (!cur) return bad(res, 'Not found', 404);
   const own = u.staff_id === id;
+  // self-service: staff (partners included) may update their own personal, contact, next of kin, education,
+  // qualification, experience and reference details. Job, pay, bank and status fields stay with HR.
+  if (!isHR(u) && own && u.role !== 'joiner' && cur.status !== 'Draft') {
+    const SELF = ['personal', 'nok', 'education', 'quals', 'employment', 'references'], b = req.body || {};
+    const data = { ...cur.data }; for (const k of SELF) if (b[k] !== undefined) data[k] = b[k];
+    if (!String(data.personal?.name || '').trim()) return bad(res, 'Your name cannot be empty');
+    if (data.personal?.cnic && !/^\d{5}-\d{7}-\d$/.test(data.personal.cnic)) return bad(res, 'CNIC must look like 42101-1234567-1');
+    const changes = SELF.filter(k => JSON.stringify(data[k]) !== JSON.stringify(cur.data[k]));
+    if (changes.length) {
+      await q('UPDATE staff SET data=$1, updated_at=now() WHERE id=$2', [JSON.stringify(data), id]);
+      await log(u, 'staff', id, 'details updated by the staff member', changes.join(', '));
+      await q('UPDATE users SET name=$1 WHERE staff_id=$2', [data.personal.name.trim(), id]);
+      const day = new Date().toISOString().slice(0, 10);
+      for (const h of (await q("SELECT id FROM users WHERE active AND role='hrmanager'")).rows)
+        await interviews.notify(h.id, { key: `self:${id}:${day}`, title: `${data.personal.name} updated their details`, body: 'Changed: ' + changes.join(', '), link: '#staff-' + id }).catch(() => {});
+    }
+    return res.json({ ok: 1, status: cur.status });
+  }
   if (!isHR(u) && !(own && u.role === 'joiner' && cur.status === 'Draft')) return bad(res, 'Not allowed', 403);
   const { category, status, code, files, history, login, updated_at, id: _i, ...data } = req.body || {};
   let st = cur.status;
